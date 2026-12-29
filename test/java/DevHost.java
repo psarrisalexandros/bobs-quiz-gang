@@ -20,11 +20,13 @@ public class DevHost {
         });
         WebSocketServer ctl = new WebSocketServer(new InetSocketAddress("127.0.0.1", Integer.parseInt(a[0]))) {
             public void onStart() { System.out.println("ready"); }
-            public void onOpen(WebSocket c, ClientHandshake h) { page = c; }
+            public void onOpen(WebSocket c, ClientHandshake h) { }
             public void onClose(WebSocket c, int x, String y, boolean r) { }
             public void onError(WebSocket c, Exception e) { System.err.println(e); }
             public void onMessage(WebSocket c, String m) {
                 String[] w = m.split(" ", 3);
+                /* the browser also runs the script on a blank page first: only the page that gives orders is the real one */
+                page = c;
                 try {
                     if (w[0].equals("host")) {
                         int p = Integer.parseInt(w[1]);
