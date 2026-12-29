@@ -256,7 +256,7 @@ function draw(s) {
     parts.push(el('div', 'list', '', s.players.map(p => playerRow(p, s))));
   } else if (s.q) {
     const mine = s.me.choice ?? me.waiting()?.choice ?? null, open = s.phase === 'question';
-    const bar = el('div', 'bar', '', [el('i')]); if (open) bar.id = 'bar';
+    const bar = el('div', 'bar', '', [el('i')]); if (open) { bar.id = 'bar'; paintBar(bar); } else bar.style.visibility = 'hidden';
     const opts = el('div', 'opts', '', s.q.options.map((o, i) => {
       const b = btn(o, `${i === mine ? 'mine ' : ''}${!open && i === s.correct ? 'right' : !open && i === mine ? 'wrong' : ''}`, () => { if (me.answer(i)) draw(me.state); });
       b.disabled = open && mine != null && i !== mine; return b;
@@ -273,7 +273,9 @@ function draw(s) {
   main.replaceChildren(...parts);
 }
 
-setInterval(() => { const b = $('bar'); if (b && me) b.firstChild.style.transform = `scaleX(${Math.max(0, 1 - me.elapsed() / LIMIT)})`; }, 100);
+/* painted on every frame, and at once when the screen is redrawn, so that it only ever shrinks */
+function paintBar(b) { b.firstChild.style.transform = `scaleX(${Math.max(0, 1 - me.elapsed() / LIMIT)})`; }
+(function frame() { const b = $('bar'); if (b && me) paintBar(b); requestAnimationFrame(frame); })();
 setInterval(drawLineIfNeeded, 1500);
 function drawLineIfNeeded() { if (view === 'game' && me && !me.state?.paused) drawLine(); }
 
