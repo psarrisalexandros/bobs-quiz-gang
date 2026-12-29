@@ -1,18 +1,22 @@
 /* The browser demo: stands where the phone's network stands, with three made-up players on the other side. */
 import { QUESTIONS } from '../www/questions.js';
+import { CHARACTERS } from '../www/characters.js';
+import { PROTOCOL } from '../www/engine.js';
 const listeners = [], emit = (kind, conn, m) => listeners.forEach(f => f({ kind, conn, text: m && JSON.stringify(m) }));
 const people = [
-  { id: 1, name: 'Μαρία', char: '👵', skill: 0.75, pace: 4500 },
-  { id: 2, name: 'Νίκος', char: '🐶', skill: 0.6, pace: 3000 },
-  { id: 3, name: 'Ελένη', char: '👽', skill: 0.85, pace: 6500 }
+  { id: 1, name: 'Κατερίνα', skill: 0.75, pace: 4500 },
+  { id: 2, name: 'Γιώργος', skill: 0.6, pace: 3000 },
+  { id: 3, name: 'Θανάσης', skill: 0.85, pace: 6500 }
 ];
+const deal = () => { const taken = JSON.parse(localStorage.getItem('profile') ?? '{}').char, c = CHARACTERS.filter(x => x !== taken).sort(() => Math.random() - 0.5); people.forEach((p, i) => { p.char = c[i]; }); };
 let open = false; const beats = [];
-const hello = p => { p.on = true; emit('message', p.id, { t: 'hello', v: 1, secret: `demo-player-${p.id}-0000`, name: p.name, char: p.char }); };
+const hello = p => { p.on = true; emit('message', p.id, { t: 'hello', v: PROTOCOL, secret: `demo-player-${p.id}-0000`, name: p.name, char: p.char }); };
 window.__demo = true;
 window.__lan = {
   addListener: (k, f) => { if (k === 'lan') listeners.push(f); },
   host: async () => {
-    open = true; people.forEach((p, i) => { p.seen = null; setTimeout(() => open && hello(p), 900 + i * 900); });
+    open = true; try { deal(); } catch { people.forEach((p, i) => { p.char = CHARACTERS[i]; }); }
+    people.forEach((p, i) => { p.seen = null; setTimeout(() => open && hello(p), 900 + i * 900); });
     beats.push(setInterval(() => people.forEach(p => p.on && emit('message', p.id, { t: 'ping', at: 0 })), 1500));
     return { port: 47800, addresses: ['demo'] };
   },
@@ -20,7 +24,17 @@ window.__lan = {
   addresses: async () => ({ addresses: ['demo'] }), browse: async () => {}, stopBrowse: async () => {}, close: async () => {}, connect: async () => { throw new Error('demo'); },
   send: async ({ conn, text }) => {
     const p = people.find(x => x.id === conn), s = JSON.parse(text), key = `${s.round}/${s.qn}`;
-    if (!p?.on || s.t !== 'state' || s.phase !== 'question' || s.paused || p.seen === key) return;
+    if (!p?.on || s.t !== 'state' || s.paused) return;
+    /* between questions they throw, mostly at the real player, and then say they are ready */
+    if (s.phase === 'reveal' || s.phase === 'break') {
+      const show = `${s.round}/${s.qn}/${s.phase}`; if (p.show === show) return; p.show = show;
+      const say = m => open && p.on && emit('message', p.id, { round: s.round, qn: s.qn, ...m });
+      const human = s.players[0].id, others = s.players.filter(x => x.id !== s.me.id && x.id !== human), first = s.qn === 0 && p.id === 2;
+      if (s.phase === 'reveal' && (first || Math.random() < 0.35)) setTimeout(say, first ? 500 : 1200 + Math.random() * 2500, { t: 'throw', to: first || Math.random() < 0.6 ? human : others[Math.floor(Math.random() * others.length)].id });
+      setTimeout(say, 4200 + Math.random() * 1500, { t: 'ready', phase: s.phase });
+      return;
+    }
+    if (s.phase !== 'question' || p.seen === key) return;
     p.seen = key;
     /* one of them loses the line now and then, and comes back by itself */
     if (s.qn % 4 === 2 && p.id === 1 + (s.qn >> 2) % 3) { setTimeout(() => { p.on = false; emit('close', p.id); setTimeout(() => open && hello(p), 4500); }, 700); }

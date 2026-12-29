@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, pointsFor, LIMIT } from '../www/engine.js';
+import { Game, pointsFor, LIMIT, PROTOCOL, THROWS, CHARACTERS } from '../www/engine.js';
 import { Client } from '../www/client.js';
 
 const Q = n => Array.from({ length: n }, (_, i) => ({ text: 'q' + i, options: ['a', 'b', 'c', 'd'], correct: i % 4, category: 'c', difficulty: 1 + i % 3, source: 's' }));
@@ -11,7 +11,7 @@ function setup(n = 3) {
   w.opts = opts; w.g = new Game({ gid: 'g1', ...opts });
   w.last = c => w.out[c].filter(m => m.t === 'state').at(-1);
   w.run = (ms, alive = []) => { for (let i = 0; i < ms; i += 250) { w.t += 250; for (const c of alive) w.g.message(c, { t: 'ping', at: 0 }); w.g.tick(); } };
-  w.hello = (c, s, name = 'N' + c) => w.g.message(c, { t: 'hello', v: 1, secret: S(s), name });
+  w.hello = (c, s, name = 'N' + c) => w.g.message(c, { t: 'hello', v: PROTOCOL, secret: S(s), name });
   return w;
 }
 
@@ -29,7 +29,7 @@ test('faster right answers earn more, wrong ones nothing', () => {
 
 test('the answer never leaves the host before the reveal', () => {
   const w = setup(); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); w.g.message(1, { t: 'answer', round: 1, qn: 0, choice: 0, ms: 10 });
-  for (const m of w.out[2]) if (m.t === 'state' && m.phase === 'question') { assert.equal(m.correct, null); assert.equal(m.source, null); assert.ok(!('correct' in (m.q ?? {}))); assert.ok(m.players.every(p => p.gain === null)); }
+  for (const m of w.out[2]) if (m.t === 'state' && m.phase === 'question') { assert.equal(m.correct, null); assert.equal(m.source, null); assert.ok(!('correct' in (m.q ?? {}))); assert.ok(m.players.every(p => p.gain === null && p.ms === null && p.wrong === null)); }
   assert.ok(!JSON.stringify(w.out).includes(S('a')), 'secrets stay on the host');
 });
 
@@ -76,7 +76,7 @@ test('pause and a sleeping host phone do not eat the time', () => {
 
 test('the host app was killed: the game goes on from the same point', () => {
   const w = setup(); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start();
-  w.g.message(1, { t: 'answer', round: 1, qn: 0, choice: 0, ms: 0 }); w.g.message(2, { t: 'answer', round: 1, qn: 0, choice: 0, ms: 0 }); w.run(6500, [1, 2]);
+  w.g.message(1, { t: 'answer', round: 1, qn: 0, choice: 0, ms: 0 }); w.g.message(2, { t: 'answer', round: 1, qn: 0, choice: 0, ms: 0 }); w.run(9250, [1, 2]);
   assert.equal(w.g.qn, 1); const score = w.g.players[1].score;
   w.g = Game.restore(JSON.parse(w.saved), w.opts); assert.equal(w.g.paused, true);
   w.hello(1, 'a'); w.hello(2, 'b'); w.g.resume();
@@ -89,6 +89,47 @@ test('full room, bad input', () => {
   w.hello(50, 'z'); assert.equal(w.out[50][0].why, 'full');
   w.g.start(); for (const bad of [null, 1, { t: 'answer' }, { t: 'answer', round: 1, qn: 0, choice: 7, ms: 1 }, { t: 'answer', round: 1, qn: 0, choice: 0, ms: 'x' }, { t: 'answer', round: 1, qn: 0, choice: 0, ms: -5 }]) w.g.message(0, bad);
   assert.equal(Object.keys(w.g.answers).length, 0);
+});
+
+const all = (w, conns, choice = 0) => { const { round, qn } = w.g; for (const c of conns) w.g.message(c, { t: 'answer', round, qn, choice, ms: c * 1000 }); w.run(250, conns); };
+
+test('the reveal shows how long each player took', () => {
+  const w = setup(); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); w.run(3000, [1, 2]); all(w, [1, 2]);
+  assert.equal(w.g.phase, 'reveal'); assert.deepEqual(w.last(2).players.map(p => p.ms), [1000, 2000]);
+});
+
+test('throws: only in the reveal, one per player, one hit per target, and it lands on the next question', () => {
+  const w = setup(5); for (const [i, s] of ['a', 'b', 'c'].entries()) w.hello(i + 1, s);
+  const id = i => w.g.players[i - 1].id, thr = (c, to) => w.g.message(c, { t: 'throw', round: w.g.round, qn: w.g.qn, to });
+  w.g.start(); thr(1, id(2)); assert.deepEqual(w.g.aims, {}, 'not while the question is open');
+  all(w, [1, 2, 3]); assert.equal(w.g.phase, 'reveal');
+  thr(1, id(1)); thr(1, 99); assert.deepEqual(w.g.aims, {}, 'not at yourself, not at nobody');
+  thr(1, id(2)); thr(1, id(3)); thr(3, id(2));
+  assert.deepEqual(w.g.aims, { [id(2)]: id(1) });
+  assert.equal(w.last(1).me.aim, id(2)); assert.equal(w.last(1).me.throws, THROWS - 1); assert.equal(w.last(3).me.throws, THROWS);
+  assert.ok(w.last(2).players.every(p => p.hitBy == null), 'the target hears nothing yet');
+  w.run(9250, [1, 2, 3]); assert.equal(w.g.phase, 'question');
+  assert.equal(w.last(2).players[1].hitBy, id(1)); assert.equal(w.last(2).me.throws, THROWS + 1, 'whoever is hit keeps the thing');
+  w.g.disconnect(2); w.hello(8, 'b'); assert.equal(w.last(8).players[1].hitBy, id(1)); assert.equal(w.last(8).me.throws, THROWS + 1, 'coming back does not give another one');
+  all(w, [1, 8, 3]); w.run(9250, [1, 8, 3]); assert.equal(w.last(8).players[1].hitBy, null, 'gone with the next question');
+});
+
+test('everybody ready: no waiting; one missing: the clock decides', () => {
+  const w = setup(3); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); all(w, [1, 2]);
+  const ready = c => w.g.message(c, { t: 'ready', round: 1, qn: w.g.qn, phase: w.g.phase });
+  ready(1); w.run(2000, [1, 2]); assert.equal(w.g.phase, 'reveal'); ready(2); w.run(250, [1, 2]); assert.equal(w.g.phase, 'question'); assert.equal(w.g.qn, 1);
+  assert.deepEqual(w.g.ready, []);
+});
+
+test('a break after every third question, never right before the last one, and it survives a restart', () => {
+  const w = setup(7); w.hello(1, 'a'); w.g.start(); const seen = [];
+  for (let i = 0; i < 400 && w.g.phase !== 'final'; i++) { if (w.g.phase === 'question') all(w, [1]); if (w.g.phase === 'break' && seen.at(-1) !== w.g.qn) { seen.push(w.g.qn); assert.equal(w.last(1).players[0].given, w.g.qn + 1); const r = Game.restore(JSON.parse(w.saved), w.opts); assert.equal(r.paused, true); assert.equal(r.phase, 'break'); } w.run(1000, [1]); }
+  assert.deepEqual(seen, [2]); assert.equal(w.g.phase, 'final');
+});
+
+test('every neighbour is a character once, and an unknown one gets a free neighbour', () => {
+  assert.equal(CHARACTERS.length, 12);
+  const w = setup(); w.g.message(1, { t: 'hello', v: PROTOCOL, secret: S('a'), name: 'x', char: '👵' }); assert.ok(CHARACTERS.includes(w.g.players[0].char));
 });
 
 /* whole games over a bad line: every player's own record of points must match the host's */

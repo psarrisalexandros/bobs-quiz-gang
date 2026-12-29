@@ -38,7 +38,7 @@ function badWifi(listen, target) {
 
 test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the score stays right', { timeout: 240000 }, async t => {
   const procs = await Promise.all([java(47700), java(47701)]);
-  const site = http.createServer(async (q, r) => { const p = q.url.split('?')[0]; try { const b = await readFile(WWW + (p === '/' ? 'index.html' : p.slice(1))); r.setHeader('Content-Type', p.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8'); r.end(b); } catch { r.statusCode = 404; r.end(); } }).listen(47710);
+  const site = http.createServer(async (q, r) => { const p = q.url.split('?')[0]; try { const b = await readFile(WWW + (p === '/' ? 'index.html' : p.slice(1))); r.setHeader('Content-Type', p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8'); r.end(b); } catch { r.statusCode = 404; r.end(); } }).listen(47710);
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   t.after(async () => { await browser.close(); procs.forEach(p => p.kill()); site.close(); wifi.server.close(); });
   const wifi = badWifi(47790, 47800), errors = [];
@@ -50,7 +50,7 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   };
   const shot = async (p, n) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${n}.png` }); };
   const state = p => p.evaluate(() => window.__quiz.me?.state && { ...window.__quiz.me.state, live: window.__quiz.me.welcomed });
-  const G = f => host.evaluate(f);
+  const G = (f, a) => host.evaluate(f, a);
 
   let host = await phone('Αλέξανδρος', 'http://localhost:47710/', 47700);
   await shot(host, '1-home'); await host.click('text=Στήσε παιχνίδι'); await until(() => host.$('.qr'), 'QR');
@@ -77,9 +77,13 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   await question(0); await shot(maria, '3-question');
   for (const [p, n] of all()) await give(p, n, p !== eleni);
   await until(async () => (await state(maria)).phase === 'reveal', 'reveal'); await shot(maria, '4-reveal');
+  /* a throw from a guest's browser at the app on another phone */
+  const id = name => G(n => window.__quiz.game.players.find(p => p.name === n).id, name), target = await id('Ελένη');
+  await maria.locator('.row button[aria-label$="Ελένη"]').click(); await until(async () => (await state(maria)).me.aim === target, 'the throw is accepted');
 
   /* 1: the Wi-Fi goes dead without a word, the answer is given meanwhile */
-  await question(1); wifi.black = true; await give(maria, 'Μαρία'); await give(host, 'Αλέξανδρος'); await give(eleni, 'Ελένη');
+  await question(1); { const s = await state(eleni); assert.equal(s.players.find(p => p.id === target).hitBy, await id('Μαρία')); assert.ok(await eleni.evaluate(() => document.querySelector('#fx .note')?.textContent.includes('Μαρία')), 'it lands on the right screen'); assert.equal(await nikos.evaluate(() => document.getElementById('fx').children.length), 0); }
+  wifi.black = true; await give(maria, 'Μαρία'); await give(host, 'Αλέξανδρος'); await give(eleni, 'Ελένη');
   await until(() => nikos.evaluate(() => !window.__quiz.me.welcomed), 'the phone notices'); await give(nikos, 'Νίκος'); await shot(nikos, '5-lost'); await wait(2000); wifi.black = false;
   await until(async () => (await state(nikos))?.live, 'back');
 
@@ -105,7 +109,7 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   assert.deepEqual(await G(() => window.__quiz.game.players.map(p => [p.name, p.score])), before); assert.equal(await G(() => window.__quiz.game.players.length), 4);
   for (const [p, n] of all()) if (p !== maria) await give(p, n);
 
-  for (let n = 6; n < 10; n++) { await question(n); for (const [p, name] of all()) await give(p, name); }
+  for (let n = 6; n < 10; n++) { await question(n); for (const [p, name] of all()) await give(p, name); await until(async () => (await state(maria)).phase === 'reveal', 'reveal ' + n); for (const [p] of all()) await p.locator('#go').click(); }
   await until(async () => (await state(maria)).phase === 'final', 'the end'); await shot(host, '7-final');
   const right = Object.fromEntries((await state(maria)).players.map(p => [p.name, p.right]));
   console.log('right answers counted', JSON.stringify(right), 'given', JSON.stringify(owed));
