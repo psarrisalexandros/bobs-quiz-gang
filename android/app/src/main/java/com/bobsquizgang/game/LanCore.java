@@ -1,4 +1,4 @@
-package com.bobsquiznight.game;
+package com.bobsquizgang.game;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

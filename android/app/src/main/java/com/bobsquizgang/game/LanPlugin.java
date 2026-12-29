@@ -1,4 +1,4 @@
-package com.bobsquiznight.game;
+package com.bobsquizgang.game;
 
 import android.content.Context;
 import android.net.nsd.NsdManager;

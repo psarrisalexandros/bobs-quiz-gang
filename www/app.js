@@ -168,7 +168,7 @@ function home() {
     b.setAttribute('aria-label', 'χαρακτήρας ' + c); return b;
   }));
   const need = f => () => { if (!profile.name.trim()) { name.focus(); name.style.borderColor = 'var(--bad)'; return; } f(); };
-  const parts = [el('h1', '', 'Κουίζ με τον Μπομπ'), el('p', 'dim center', 'Δοκιμή σύνδεσης'), name, chars];
+  const parts = [el('h1', '', 'Η Παρέα του Μπομπ'), el('p', 'dim center', 'Δοκιμή σύνδεσης'), name, chars];
   const saved = store.get('host'), q = new URLSearchParams(location.search);
   if (window.__demo) parts.push(btn('Παίξε', 'main', need(() => host())), el('p', 'dim center', 'Δοκιμή στον browser: οι άλλοι τρεις παίκτες είναι ψεύτικοι.'));
   else if (Lan) {

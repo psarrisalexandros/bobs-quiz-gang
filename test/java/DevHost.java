@@ -1,4 +1,4 @@
-import com.bobsquiznight.game.LanCore;
+import com.bobsquizgang.game.LanCore;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.nio.file.*;

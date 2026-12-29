@@ -18,7 +18,7 @@ jobs:
             || { grep -E "error:|FAILED" build.log | head -20; tail -40 build.log; exit 1; }
       - name: Host a game, then join one
         run: |
-          APP=com.bobsquiznight.game
+          APP=com.bobsquizgang.game
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'iPhone' in d['name']][-1])")
           xcrun simctl boot $ID && xcrun simctl bootstatus $ID
           xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/App.app

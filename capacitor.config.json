@@ -1,6 +1,6 @@
 {
-  "appId": "com.bobsquiznight.game",
-  "appName": "Bob's Quiz Night",
+  "appId": "com.bobsquizgang.game",
+  "appName": "Bob's Quiz Gang",
   "webDir": "www",
   "backgroundColor": "#1b1440",
   "ios": { "contentInset": "never", "backgroundColor": "#1b1440", "allowsLinkPreview": false },
