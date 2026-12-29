@@ -5,7 +5,7 @@ import { buildHouse, updateHouse } from './house.js';
 import { NAMES, lang, secs, setLang, t } from './i18n.js';
 import { clearFx, fxKey, hitFx, orderOf } from './fx.js';
 import { Client } from './client.js';
-import { QUESTIONS } from './questions.js';
+import { deal, keyOf } from './questions.js';
 
 const $ = id => document.getElementById(id), main = $('main');
 const el = (tag, cls = '', text = '', kids = []) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; e.append(...kids); return e; };
@@ -77,10 +77,15 @@ function openLocal() {
 }
 
 /* ---- host ---- */
+/* the phone remembers what it has asked, so that the same question comes back as late as possible */
+function newGame() {
+  const seen = store.get('seen') ?? [], list = deal(seen), keys = list.map(keyOf);
+  store.set('seen', [...seen.filter(k => !keys.includes(k)), ...keys].slice(-2000)); return list;
+}
 async function host(saved = null) {
   leave(false); byHand = false;
   const opts = {
-    questions: QUESTIONS, log,
+    questions: newGame, log,
     send: (c, m) => { const x = JSON.stringify(m); if (c === 0) { const s = localLine; queueMicrotask(() => s?.onmessage?.(x)); } else Lan.send({ conn: c, text: x }); },
     save: s => store.set('host', s.phase === 'final' ? null : { at: Date.now(), port: hostInfo?.port ?? 47800, game: s })
   };

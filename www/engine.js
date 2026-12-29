@@ -4,7 +4,7 @@
 
 import { CHARACTERS } from './characters.js';
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const LIMIT = 15000;          /* time to answer */
 const GRACE = 1000;                  /* an answer given at the last moment is still travelling */
 const REVEAL = 9000;                 /* solution, times and throws; shorter as soon as everybody says they are ready */
@@ -34,9 +34,11 @@ const say = (v, lang) => v?.[lang] ?? v?.en ?? v;
 const cleanName = s => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 
 export class Game {
+  /* questions: a list, or a function that deals a new list for every game */
   constructor({ gid, questions, send, save = () => {}, log = () => {}, now = () => Date.now() }) {
-    Object.assign(this, { gid, questions, send, save, log, now });
-    this.summit = questions.reduce((a, q) => a + pointsFor(q.difficulty, 0), 0);      /* every answer right at once: the top of the house */
+    Object.assign(this, { gid, send, save, log, now });
+    this.deal = typeof questions === 'function' ? questions : () => questions;
+    this.questions = [];
     this.players = [];
     this.phase = 'lobby';
     this.paused = false;
@@ -101,6 +103,8 @@ export class Game {
     this.changed();
   }
 
+  /* every answer right at once: the top of the house */
+  get summit() { return this.questions.reduce((a, q) => a + pointsFor(q.difficulty, 0), 0); }
   byConn(conn) { const id = this.conns.get(conn); return this.players.find(p => p.id === id); }
   freeName(n) { let r = n, i = 2; while (this.players.some(p => p.name === r)) r = `${n.slice(0, 12)} ${i++}`; return r; }
   freeChar(c) {
@@ -112,6 +116,7 @@ export class Game {
   start() {
     if (this.phase !== 'lobby' && this.phase !== 'final') return;
     for (const p of this.players) Object.assign(p, { score: 0, right: 0 }, fresh());
+    this.questions = this.deal();
     this.qn = -1; this.owed = {}; this.aims = {}; this.round++;
     this.nextQuestion();
   }
@@ -238,15 +243,15 @@ export class Game {
   }
 
   serialize() {
-    const { gid, phase, qn, elapsed, answers, owed, aims, hits, round, nextId } = this;
-    return { v: PROTOCOL, gid, phase, qn, elapsed, answers, owed, aims, hits, round, nextId, players: this.players.map(({ conn, on, seen, ...p }) => p) };
+    const { gid, phase, qn, elapsed, answers, owed, aims, hits, round, nextId, questions } = this;
+    return { v: PROTOCOL, gid, questions, phase, qn, elapsed, answers, owed, aims, hits, round, nextId, players: this.players.map(({ conn, on, seen, ...p }) => p) };
   }
 
   /* after the host's app was closed completely: everybody is away, the score is as it was, the clock stands still */
   static restore(saved, opts) {
     const g = new Game({ ...opts, gid: saved.gid });
-    const { phase, qn, elapsed, answers, owed, aims, hits, round, nextId } = saved;
-    Object.assign(g, { phase, qn, elapsed, answers, owed, aims, hits, round, nextId, paused: phase === 'question' || SHOWS.includes(phase) });
+    const { phase, qn, elapsed, answers, owed, aims, hits, round, nextId, questions } = saved;
+    Object.assign(g, { questions, phase, qn, elapsed, answers, owed, aims, hits, round, nextId, paused: phase === 'question' || SHOWS.includes(phase) });
     g.players = saved.players.map(p => ({ ...p, on: false, conn: null, seen: 0, droppedAt: p.droppedAt ?? elapsed }));
     return g;
   }

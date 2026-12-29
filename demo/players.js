@@ -1,5 +1,4 @@
 /* The browser demo: stands where the phone's network stands, with three made-up players on the other side. */
-import { QUESTIONS } from '../www/questions.js';
 import { CHARACTERS } from '../www/characters.js';
 import { phoneLang } from '../www/i18n.js';
 import { PROTOCOL } from '../www/engine.js';
@@ -40,7 +39,7 @@ window.__lan = {
     p.seen = key;
     /* one of them loses the line now and then, and comes back by itself */
     if (s.qn % 4 === 2 && p.id === 1 + (s.qn >> 2) % 3) { setTimeout(() => { p.on = false; emit('close', p.id); setTimeout(() => open && hello(p), 4500); }, 700); }
-    const ms = Math.round(p.pace * (0.5 + Math.random())), right = QUESTIONS[s.qn].correct;
+    const ms = Math.round(p.pace * (0.5 + Math.random())), right = window.__quiz.game.questions[s.qn].correct;
     const choice = Math.random() < p.skill ? right : (right + 1 + Math.floor(Math.random() * 3)) % 4;
     const give = () => { if (!open) return; if (p.on) emit('message', p.id, { t: 'answer', round: s.round, qn: s.qn, choice, ms }); else setTimeout(give, 500); };
     setTimeout(give, ms);

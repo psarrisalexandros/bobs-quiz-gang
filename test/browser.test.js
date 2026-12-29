@@ -6,7 +6,6 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
-import { QUESTIONS } from '../www/questions.js';
 
 const WWW = new URL('../www/', import.meta.url).pathname, SHOTS = process.env.SHOTS;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -66,7 +65,7 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   await eleni.evaluate(g => { localStorage.setItem('last', JSON.stringify({ at: Date.now(), gid: g, urls: ['ws://127.0.0.1:47800'] })); }, gid); await eleni.reload();
   await until(async () => (await state(host))?.players.length === 4, 'four players'); await shot(host, '2-lobby');
 
-  const owed = {}; const give = async (p, name, right = true) => {
+  let QUESTIONS; const owed = {}; const give = async (p, name, right = true) => {
     const s = await state(p), c = QUESTIONS[s.qn].correct, i = right ? c : (c + 1) % 4;
     await p.locator('.opts button').nth(i).evaluate(b => b.click()); /* real taps are in throws.test.js */ if (right) owed[name] = (owed[name] ?? 0) + 1;
   };
@@ -74,7 +73,7 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   const question = n => until(async () => { for (const [p] of all()) { const s = await state(p); if (!(s?.live && s.phase === 'question' && s.qn === n && !s.paused)) return false; } return true; }, 'question ' + n, 40000);
   await host.click('text=Ξεκινάμε');
 
-  await question(0); assert.equal((await state(maria)).q.text, QUESTIONS[0].text.el); assert.equal((await state(eleni)).q.text, QUESTIONS[0].text.en, 'the same question in the language of each phone'); await shot(maria, '3-question');
+  await question(0); QUESTIONS = await G(() => window.__quiz.game.questions); assert.equal((await state(maria)).q.text, QUESTIONS[0].text.el); assert.equal((await state(eleni)).q.text, QUESTIONS[0].text.en, 'the same question in the language of each phone'); await shot(maria, '3-question');
   for (const [p, n] of all()) await give(p, n, p !== eleni);
   await until(async () => (await state(maria)).phase === 'reveal', 'reveal'); await shot(maria, '4-reveal');
   /* a throw from a guest's browser at the app on another phone */
@@ -106,6 +105,7 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   await question(5); await give(maria, 'Μαρία'); await wait(300); const before = await G(() => window.__quiz.game.players.map(p => [p.name, p.score]));
   await host.close(); host = await host.ctx.newPage(); procs[0].kill(); await wait(1500); procs[0] = await java(47700);
   await host.goto('http://localhost:47710/'); await host.click('text=Συνέχισε το παιχνίδι'); await question(5);
+  assert.deepEqual(await G(() => window.__quiz.game.questions), QUESTIONS, 'the same questions as before');
   assert.deepEqual(await G(() => window.__quiz.game.players.map(p => [p.name, p.score])), before); assert.equal(await G(() => window.__quiz.game.players.length), 4);
   for (const [p, n] of all()) if (p !== maria) await give(p, n);
 

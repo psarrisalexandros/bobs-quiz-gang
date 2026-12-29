@@ -22,10 +22,10 @@ if (mode === 'guests') {
   ['Άννα', 'Βασίλης'].forEach((name, i) => {
     let given = 0, seen = -1;
     const c = new Client({ open, urls: [url], profile: { secret: String(i).repeat(20), name }, onState: s => {
-      if (s.phase === 'question' && s.qn !== seen) { seen = s.qn; setTimeout(() => { if (i && s.qn % 3 === 1) c.lost(); if (c.answer(QUESTIONS[s.qn].correct)) given++; }, 500); }
+      if (s.phase === 'question' && s.qn !== seen) { seen = s.qn; setTimeout(() => { if (i && s.qn % 3 === 1) c.lost(); const q = QUESTIONS.find(x => x.text.en === s.q.text); if (c.answer(s.q.options.indexOf(q.options.en[q.correct]))) given++; }, 500); }
       if (s.phase === 'final') {
         const me = s.players.find(p => p.id === s.me.id); console.log(name, 'given', given, 'counted', me.right, 'score', me.score, 'returns', me.returns);
-        assert.equal(given, QUESTIONS.length); assert.equal(me.right, given); if (i) assert.ok(me.returns >= 3);
+        assert.equal(given, s.total); assert.equal(me.right, given); if (i) assert.ok(me.returns >= 3);
         c.stop(); if (!--left) end(0, 'OK: the app hosted a whole game');
       }
     } });

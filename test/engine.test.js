@@ -128,7 +128,7 @@ test('a break after every third question, never right before the last one, and i
 });
 
 test('each phone gets the question in its own language, and the same answer counts', () => {
-  const w = setup(1); w.g.questions[0] = { ...w.g.questions[0], text: { el: 'ερώτηση', en: 'question' }, options: { el: ['α', 'β', 'γ', 'δ'], en: ['a', 'b', 'c', 'd'] }, category: { el: 'κ', en: 'c' } };
+  const w = setup(1); w.g.deal = () => [{ ...Q(1)[0], text: { el: 'ερώτηση', en: 'question' }, options: { el: ['α', 'β', 'γ', 'δ'], en: ['a', 'b', 'c', 'd'] }, category: { el: 'κ', en: 'c' } }];
   ['el', 'en', undefined].forEach((lang, i) => w.g.message(i + 1, { t: 'hello', v: PROTOCOL, secret: S('abc'[i]), name: 'x' + i, lang })); w.g.start();
   assert.deepEqual([1, 2, 3].map(i => w.last(i).q.text), ['ερώτηση', 'question', 'question']); assert.equal(w.last(1).q.options[3], 'δ');
   all(w, [1, 2, 3], w.g.questions[0].correct); assert.ok(w.last(1).players.every(p => p.gain > 0));
