@@ -1,0 +1,8 @@
+{
+  "appId": "com.bobsquiznight.game",
+  "appName": "Bob's Quiz Night",
+  "webDir": "www",
+  "backgroundColor": "#1b1440",
+  "ios": { "contentInset": "never", "backgroundColor": "#1b1440", "allowsLinkPreview": false },
+  "android": { "backgroundColor": "#1b1440" }
+}

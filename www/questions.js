@@ -1,0 +1,13 @@
+/* Ten questions for the connection test. Each one was checked against the page named in "source" on 2026-12-29. */
+export const QUESTIONS = [
+  { category: 'Γεωγραφία', difficulty: 1, text: 'Ποιος είναι ο μεγαλύτερος ωκεανός;', options: ['Ατλαντικός', 'Ινδικός', 'Ειρηνικός', 'Αρκτικός'], correct: 2, source: 'https://oceanservice.noaa.gov/facts/biggestocean.html' },
+  { category: 'Επιστήμη', difficulty: 1, text: 'Ποιος πλανήτης είναι πιο κοντά στον Ήλιο;', options: ['Ερμής', 'Αφροδίτη', 'Γη', 'Άρης'], correct: 0, source: 'https://science.nasa.gov/mercury/facts/' },
+  { category: 'Αθλητισμός', difficulty: 1, text: 'Σε ποια πόλη έγιναν οι πρώτοι σύγχρονοι Ολυμπιακοί Αγώνες, το 1896;', options: ['Παρίσι', 'Λονδίνο', 'Ρώμη', 'Αθήνα'], correct: 3, source: 'https://www.olympics.com/ioc/news/athens-1896-the-revival-of-the-olympic-games' },
+  { category: 'Χημεία', difficulty: 1, text: 'Ποιο είναι το χημικό σύμβολο του χρυσού;', options: ['Ag', 'Au', 'Cu', 'Fe'], correct: 1, source: 'https://periodic-table.rsc.org/element/79/gold' },
+  { category: 'Γεωγραφία', difficulty: 2, text: 'Ποια είναι η πρωτεύουσα της Αυστραλίας;', options: ['Σίδνεϊ', 'Μελβούρνη', 'Καμπέρα', 'Περθ'], correct: 2, source: 'https://www.nca.gov.au/annual-report-2017-2018/overview-national-capital-authority' },
+  { category: 'Φυσική', difficulty: 2, text: 'Σε ποια μονάδα μετράμε την πίεση στο Διεθνές Σύστημα Μονάδων (SI);', options: ['Πασκάλ', 'Νιούτον', 'Τζάουλ', 'Βατ'], correct: 0, source: 'https://www.nist.gov/pml/special-publication-811/nist-guide-si-chapter-4-two-classes-si-units-and-si-prefixes' },
+  { category: 'Κινηματογράφος', difficulty: 2, text: 'Ποια ταινία πήρε το Όσκαρ Καλύτερης Ταινίας στην απονομή του 1998;', options: ['Good Will Hunting', 'Τιτανικός', 'L.A. Confidential', 'The Full Monty'], correct: 1, source: 'https://www.oscars.org/oscars/ceremonies/1998' },
+  { category: 'Μουσική', difficulty: 2, text: 'Ποιος έγραψε τη μουσική της ταινίας «Αλέξης Ζορμπάς» (1964);', options: ['Μάνος Χατζιδάκις', 'Βαγγέλης Παπαθανασίου', 'Σταύρος Ξαρχάκος', 'Μίκης Θεοδωράκης'], correct: 3, source: 'https://www.npr.org/2021/09/02/702716101/greek-composer-and-politician-mikis-theodorakis-has-died-at-the-age-of-96' },
+  { category: 'Ζώα', difficulty: 3, text: 'Πόσες καρδιές έχει το χταπόδι;', options: ['Μία', 'Δύο', 'Τρεις', 'Οκτώ'], correct: 2, source: 'https://www.smithsonianmag.com/videos/8-mind-boggling-facts-about-the-octopus/' },
+  { category: 'Αυτοκίνητα', difficulty: 3, text: 'Πόσους τροχούς είχε το αυτοκίνητο για το οποίο ο Καρλ Μπεντς ζήτησε δίπλωμα ευρεσιτεχνίας το 1886;', options: ['Δύο', 'Τρεις', 'Τέσσερις', 'Έξι'], correct: 1, source: 'https://group.mercedes-benz.com/company/tradition/company-history/1885-1886.html' }
+];

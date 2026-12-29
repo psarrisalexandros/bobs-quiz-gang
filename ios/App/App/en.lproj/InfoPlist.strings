@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Bob's Quiz Night";
+"NSLocalNetworkUsageDescription" = "The phones in the same room connect to each other over your Wi-Fi to play together.";
+"NSCameraUsageDescription" = "The camera reads your friend's QR code so that you can join the game.";
