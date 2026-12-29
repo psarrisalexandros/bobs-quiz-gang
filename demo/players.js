@@ -1,21 +1,23 @@
 /* The browser demo: stands where the phone's network stands, with three made-up players on the other side. */
 import { QUESTIONS } from '../www/questions.js';
 import { CHARACTERS } from '../www/characters.js';
+import { phoneLang } from '../www/i18n.js';
 import { PROTOCOL } from '../www/engine.js';
 const listeners = [], emit = (kind, conn, m) => listeners.forEach(f => f({ kind, conn, text: m && JSON.stringify(m) }));
 const people = [
-  { id: 1, name: 'Κατερίνα', skill: 0.75, pace: 4500 },
-  { id: 2, name: 'Γιώργος', skill: 0.6, pace: 3000 },
-  { id: 3, name: 'Θανάσης', skill: 0.85, pace: 6500 }
+  { id: 1, skill: 0.75, pace: 4500 },
+  { id: 2, skill: 0.6, pace: 3000 },
+  { id: 3, skill: 0.85, pace: 6500 }
 ];
 const deal = () => { const taken = JSON.parse(localStorage.getItem('profile') ?? '{}').char, c = CHARACTERS.filter(x => x !== taken).sort(() => Math.random() - 0.5); people.forEach((p, i) => { p.char = c[i]; }); };
+const NAMES = { el: ['Κατερίνα', 'Γιώργος', 'Θανάσης'], en: ['Kate', 'George', 'Danny'] };
 let open = false; const beats = [];
-const hello = p => { p.on = true; emit('message', p.id, { t: 'hello', v: PROTOCOL, secret: `demo-player-${p.id}-0000`, name: p.name, char: p.char }); };
+const hello = p => { p.on = true; emit('message', p.id, { t: 'hello', v: PROTOCOL, secret: `demo-player-${p.id}-0000`, name: p.name, char: p.char, lang: p.lang }); };
 window.__demo = true;
 window.__lan = {
   addListener: (k, f) => { if (k === 'lan') listeners.push(f); },
   host: async () => {
-    open = true; try { deal(); } catch { people.forEach((p, i) => { p.char = CHARACTERS[i]; }); }
+    open = true; let l = phoneLang(); try { l = JSON.parse(localStorage.getItem('profile')).lang ?? l; } catch { /* first time */ } people.forEach((p, i) => { p.lang = l; p.name = (NAMES[l] ?? NAMES.en)[i]; }); try { deal(); } catch { people.forEach((p, i) => { p.char = CHARACTERS[i]; }); }
     people.forEach((p, i) => { p.seen = null; setTimeout(() => open && hello(p), 900 + i * 900); });
     beats.push(setInterval(() => people.forEach(p => p.on && emit('message', p.id, { t: 'ping', at: 0 })), 1500));
     return { port: 47800, addresses: ['demo'] };
@@ -29,8 +31,8 @@ window.__lan = {
     if (s.phase === 'reveal' || s.phase === 'break') {
       const show = `${s.round}/${s.qn}/${s.phase}`; if (p.show === show) return; p.show = show;
       const say = m => open && p.on && emit('message', p.id, { round: s.round, qn: s.qn, ...m });
-      const human = s.players[0].id, others = s.players.filter(x => x.id !== s.me.id && x.id !== human), first = s.qn === 0 && p.id === 2;
-      if (s.phase === 'reveal' && (first || Math.random() < 0.35)) setTimeout(say, first ? 500 : 1200 + Math.random() * 2500, { t: 'throw', to: first || Math.random() < 0.6 ? human : others[Math.floor(Math.random() * others.length)].id });
+      const human = s.players[0].id, others = s.players.filter(x => x.id !== s.me.id && x.id !== human), first = (s.qn === 0 && p.id === 2) || (s.qn === 1 && p.id !== 2);
+      if (s.phase === 'reveal' && (first || Math.random() < 0.4)) setTimeout(say, first ? 400 + p.id * 250 : 1200 + Math.random() * 2500, { t: 'throw', to: first || Math.random() < 0.6 ? human : others[Math.floor(Math.random() * others.length)].id });
       setTimeout(say, 4200 + Math.random() * 1500, { t: 'ready', phase: s.phase });
       return;
     }

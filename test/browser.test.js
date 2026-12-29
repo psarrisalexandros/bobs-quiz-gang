@@ -42,8 +42,8 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   t.after(async () => { await browser.close(); procs.forEach(p => p.kill()); site.close(); wifi.server.close(); });
   const wifi = badWifi(47790, 47800), errors = [];
-  const phone = async (name, url, port) => {
-    const c = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, locale: 'el-GR' });
+  const phone = async (name, url, port, locale = 'el-GR') => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, locale });
     if (port) await c.addInitScript(plugin(port));
     const p = await c.newPage(); p.ctx = c; p.on('pageerror', e => errors.push(`${name}: ${e.message}`));
     await p.goto(url); await p.fill('input', name); return p;
@@ -61,20 +61,20 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
 
   let maria = await phone('Μαρία', link); await maria.click('text=Μπες στο παιχνίδι');                  /* a guest's browser, page served by the host's phone */
   let nikos = await phone('Νίκος', link.replace('p=47800', 'p=47790')); await nikos.click('text=Μπες στο παιχνίδι'); /* behind the bad Wi-Fi */
-  const eleni = await phone('Ελένη', 'http://localhost:47710/', 47701);                                  /* the app on another phone */
+  const eleni = await phone('Ελένη', 'http://localhost:47710/', 47701, 'en-US');                                  /* the app on another phone */
   await eleni.evaluate(l => { const a = window.__quiz.readLink(l); if (!a) throw new Error('link'); window.__test = a; }, link);
   await eleni.evaluate(g => { localStorage.setItem('last', JSON.stringify({ at: Date.now(), gid: g, urls: ['ws://127.0.0.1:47800'] })); }, gid); await eleni.reload();
   await until(async () => (await state(host))?.players.length === 4, 'four players'); await shot(host, '2-lobby');
 
   const owed = {}; const give = async (p, name, right = true) => {
     const s = await state(p), c = QUESTIONS[s.qn].correct, i = right ? c : (c + 1) % 4;
-    await p.locator('.opts button').nth(i).click({ force: true }); if (right) owed[name] = (owed[name] ?? 0) + 1;
+    await p.locator('.opts button').nth(i).evaluate(b => b.click()); /* real taps are in throws.test.js */ if (right) owed[name] = (owed[name] ?? 0) + 1;
   };
   const all = () => [[host, 'Αλέξανδρος'], [maria, 'Μαρία'], [nikos, 'Νίκος'], [eleni, 'Ελένη']];
   const question = n => until(async () => { for (const [p] of all()) { const s = await state(p); if (!(s?.live && s.phase === 'question' && s.qn === n && !s.paused)) return false; } return true; }, 'question ' + n, 40000);
   await host.click('text=Ξεκινάμε');
 
-  await question(0); await shot(maria, '3-question');
+  await question(0); assert.equal((await state(maria)).q.text, QUESTIONS[0].text.el); assert.equal((await state(eleni)).q.text, QUESTIONS[0].text.en, 'the same question in the language of each phone'); await shot(maria, '3-question');
   for (const [p, n] of all()) await give(p, n, p !== eleni);
   await until(async () => (await state(maria)).phase === 'reveal', 'reveal'); await shot(maria, '4-reveal');
   /* a throw from a guest's browser at the app on another phone */
@@ -82,7 +82,7 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   await maria.locator('.row button[aria-label$="Ελένη"]').click(); await until(async () => (await state(maria)).me.aim === target, 'the throw is accepted');
 
   /* 1: the Wi-Fi goes dead without a word, the answer is given meanwhile */
-  await question(1); { const s = await state(eleni); assert.equal(s.players.find(p => p.id === target).hitBy, await id('Μαρία')); assert.ok(await eleni.evaluate(() => document.querySelector('#fx .note')?.textContent.includes('Μαρία')), 'it lands on the right screen'); assert.equal(await nikos.evaluate(() => document.getElementById('fx').children.length), 0); }
+  await question(1); { const s = await state(eleni); assert.deepEqual(s.players.find(p => p.id === target).hitBy, [await id('Μαρία')]); assert.ok(await eleni.evaluate(() => document.querySelector('#fx .note')?.textContent.includes('Μαρία')), 'it lands on the right screen'); assert.equal(await nikos.evaluate(() => document.getElementById('fx').children.length), 0); }
   wifi.black = true; await give(maria, 'Μαρία'); await give(host, 'Αλέξανδρος'); await give(eleni, 'Ελένη');
   await until(() => nikos.evaluate(() => !window.__quiz.me.welcomed), 'the phone notices'); await give(nikos, 'Νίκος'); await shot(nikos, '5-lost'); await wait(2000); wifi.black = false;
   await until(async () => (await state(nikos))?.live, 'back');

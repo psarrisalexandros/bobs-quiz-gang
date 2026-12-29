@@ -4,7 +4,7 @@
 
 import { CHARACTERS } from './characters.js';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const LIMIT = 15000;          /* time to answer */
 const GRACE = 1000;                  /* an answer given at the last moment is still travelling */
 const REVEAL = 9000;                 /* solution, times and throws; shorter as soon as everybody says they are ready */
@@ -12,7 +12,6 @@ const BREAK = 9000;
 const LEAST = 1200;                  /* nobody taps past a screen by accident */
 export const BREAK_EVERY = 3;
 export const THROWS = 2;             /* to begin with; whoever is hit picks the thing up and has one more */
-export const HIT = 5000;             /* how long the mess stays on the target's screen */
 const WAIT_DROPPED = 6000;           /* how long a question waits for somebody whose line just fell */
 const SILENT = 6000;                 /* no word for this long = not connected */
 const MAX_STEP = 1000;               /* a longer gap between two ticks means the phone was asleep: that time does not count */
@@ -29,11 +28,15 @@ export const pointsFor = (difficulty, ms, limit = LIMIT) => {
 const SHOWS = ['reveal', 'break'];     /* screens that pass by themselves */
 const fresh = () => ({ throws: THROWS, thrown: 0, hits: 0, given: 0, time: 0, best: null, oops: null });
 
+/* texts may exist in several languages: { el, en } */
+const say = (v, lang) => v?.[lang] ?? v?.en ?? v;
+
 const cleanName = s => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 
 export class Game {
   constructor({ gid, questions, send, save = () => {}, log = () => {}, now = () => Date.now() }) {
     Object.assign(this, { gid, questions, send, save, log, now });
+    this.summit = questions.reduce((a, q) => a + pointsFor(q.difficulty, 0), 0);      /* every answer right at once: the top of the house */
     this.players = [];
     this.phase = 'lobby';
     this.paused = false;
@@ -41,7 +44,7 @@ export class Game {
     this.elapsed = 0;
     this.answers = {};
     this.owed = {};                  /* closed questions that somebody had not answered: { qn: { playerId: returns } } */
-    this.aims = {};                  /* chosen during a reveal: { targetId: throwerId } */
+    this.aims = {};                  /* chosen during a reveal: { targetId: [throwerId, ...] } */
     this.hits = {};                  /* the same, landing on the question that is open now */
     this.ready = [];
     this.round = 0;
@@ -74,10 +77,11 @@ export class Game {
       if (!p.on || p.conn !== conn) { p.returns++; p.backAt = this.now(); this.log('return', p.name); }
     } else {
       if (this.players.length >= MAX_PLAYERS) return this.send(conn, { t: 'refused', why: 'full' });
-      p = { id: this.nextId++, secret, name: this.freeName(cleanName(m.name) || 'Παίκτης'), char: this.freeChar(m.char), score: 0, right: 0, returns: 0, ...fresh() };
+      p = { id: this.nextId++, secret, name: this.freeName(cleanName(m.name) || (m.lang === 'el' ? 'Παίκτης' : 'Player')), char: this.freeChar(m.char), score: 0, right: 0, returns: 0, ...fresh() };
       this.players.push(p);
       this.log('join', p.name);
     }
+    p.lang = m.lang === 'el' ? 'el' : 'en';         /* each phone reads the same question in its own language */
     p.conn = conn; p.on = true; p.seen = this.now(); p.droppedAt = null;
     this.conns.set(conn, p.id);
     this.changed();
@@ -115,7 +119,7 @@ export class Game {
   nextQuestion() {
     this.answers = {}; this.elapsed = 0; this.ready = [];
     this.hits = this.aims; this.aims = {};
-    for (const id in this.hits) { const p = this.players.find(x => x.id === +id); if (p) { p.hits++; p.throws++; } }
+    for (const id in this.hits) { const p = this.players.find(x => x.id === +id); if (p) { const n = this.hits[id].length; p.hits += n; p.throws += n; } }
     for (const p of this.players) if (p.droppedAt != null) p.droppedAt = -WAIT_DROPPED;
     this.qn++;
     this.phase = this.qn < this.questions.length ? 'question' : 'final';
@@ -125,7 +129,7 @@ export class Game {
 
   answer(p, m) {
     const q = this.questions[m.qn];
-    if (!q || m.round !== this.round || !Number.isInteger(m.choice) || m.choice < 0 || m.choice >= q.options.length) return;
+    if (!q || m.round !== this.round || !Number.isInteger(m.choice) || m.choice < 0 || m.choice >= say(q.options).length) return;
     let ms = Number(m.ms);
     if (!Number.isFinite(ms) || ms < 0) return;
     this.send(p.conn, { t: 'got', round: m.round, qn: m.qn });         /* decided, one way or the other: no need to send it again */
@@ -154,12 +158,12 @@ export class Game {
     else p.oops = Math.min(p.oops ?? Infinity, a.ms);
   }
 
-  /* one throw per player and one hit per target for each question, so that nobody is buried */
+  /* one throw per player for each question; everybody may pick the same target */
   throwAt(p, m) {
     if (this.phase !== 'reveal' || m.round !== this.round || m.qn !== this.qn || this.qn + 1 >= this.questions.length) return;
     if (p.throws < 1 || m.to === p.id || !this.players.some(x => x.id === m.to && x.on)) return;
-    if (this.aims[m.to] != null || Object.values(this.aims).includes(p.id)) return;
-    this.aims[m.to] = p.id; p.throws--; p.thrown++;
+    if (this.aimOf(p) != null) return;
+    (this.aims[m.to] ??= []).push(p.id); p.throws--; p.thrown++;
     this.log('throw', `${p.name} (${p.char})`);
     this.changed();
   }
@@ -211,23 +215,22 @@ export class Game {
     const q = this.questions[this.qn], open = this.phase === 'question', shown = this.phase === 'reveal';
     return {
       t: 'state', gid: this.gid, phase: this.phase, paused: this.paused, round: this.round, qn: this.qn, total: this.questions.length,
-      elapsed: Math.round(this.elapsed), limit: LIMIT,
-      q: q && (open || shown) ? { text: q.text, options: q.options, category: q.category, difficulty: q.difficulty } : null,
+      elapsed: Math.round(this.elapsed), limit: LIMIT, summit: this.summit,
+      q: q && (open || shown) ? { text: say(q.text, p.lang), options: say(q.options, p.lang), category: say(q.category, p.lang), difficulty: q.difficulty } : null,
       correct: shown ? q.correct : null,
       source: shown ? q.source : null,
-      me: { id: p.id, choice: this.answers[p.id]?.choice ?? null, ms: this.answers[p.id]?.ms ?? null, throws: p.throws, ready: this.ready.includes(p.id),
-        aim: shown ? this.aimOf(p) : null, taken: shown ? Object.keys(this.aims).map(Number) : [] },
+      me: { id: p.id, choice: this.answers[p.id]?.choice ?? null, ms: this.answers[p.id]?.ms ?? null, throws: p.throws, ready: this.ready.includes(p.id), aim: shown ? this.aimOf(p) : null },
       players: this.players.map(x => ({
         id: x.id, name: x.name, char: x.char, score: x.score, right: x.right, on: x.on, returns: x.returns,
         answered: !!this.answers[x.id], gain: shown ? this.answers[x.id]?.gain ?? 0 : null,
         ms: shown ? this.answers[x.id]?.ms ?? null : null, wrong: shown ? this.answers[x.id]?.right === false : null,
-        hitBy: open || shown ? this.hits[x.id] ?? null : null, ready: this.ready.includes(x.id),
+        hitBy: open || shown ? this.hits[x.id] ?? [] : [], ready: this.ready.includes(x.id),
         ...(this.phase === 'break' || this.phase === 'final' ? { given: x.given, avg: x.given ? Math.round(x.time / x.given) : null, best: x.best, oops: x.oops, hits: x.hits, thrown: x.thrown } : {})
       }))
     };
   }
 
-  aimOf(p) { const t = Object.keys(this.aims).find(k => this.aims[k] === p.id); return t == null ? null : +t; }
+  aimOf(p) { const t = Object.keys(this.aims).find(k => this.aims[k].includes(p.id)); return t == null ? null : +t; }
 
   changed() {
     for (const p of this.players) if (p.on) this.send(p.conn, this.snapshot(p));

@@ -98,20 +98,20 @@ test('the reveal shows how long each player took', () => {
   assert.equal(w.g.phase, 'reveal'); assert.deepEqual(w.last(2).players.map(p => p.ms), [1000, 2000]);
 });
 
-test('throws: only in the reveal, one per player, one hit per target, and it lands on the next question', () => {
+test('throws: only in the reveal, one per player, everybody may pick the same target, and they land on the next question', () => {
   const w = setup(5); for (const [i, s] of ['a', 'b', 'c'].entries()) w.hello(i + 1, s);
   const id = i => w.g.players[i - 1].id, thr = (c, to) => w.g.message(c, { t: 'throw', round: w.g.round, qn: w.g.qn, to });
   w.g.start(); thr(1, id(2)); assert.deepEqual(w.g.aims, {}, 'not while the question is open');
   all(w, [1, 2, 3]); assert.equal(w.g.phase, 'reveal');
   thr(1, id(1)); thr(1, 99); assert.deepEqual(w.g.aims, {}, 'not at yourself, not at nobody');
   thr(1, id(2)); thr(1, id(3)); thr(3, id(2));
-  assert.deepEqual(w.g.aims, { [id(2)]: id(1) });
-  assert.equal(w.last(1).me.aim, id(2)); assert.equal(w.last(1).me.throws, THROWS - 1); assert.equal(w.last(3).me.throws, THROWS);
-  assert.ok(w.last(2).players.every(p => p.hitBy == null), 'the target hears nothing yet');
+  assert.deepEqual(w.g.aims, { [id(2)]: [id(1), id(3)] });
+  assert.equal(w.last(1).me.aim, id(2)); assert.equal(w.last(1).me.throws, THROWS - 1); assert.equal(w.last(3).me.throws, THROWS - 1);
+  assert.ok(w.last(2).players.every(p => !p.hitBy.length), 'the target hears nothing yet');
   w.run(9250, [1, 2, 3]); assert.equal(w.g.phase, 'question');
-  assert.equal(w.last(2).players[1].hitBy, id(1)); assert.equal(w.last(2).me.throws, THROWS + 1, 'whoever is hit keeps the thing');
-  w.g.disconnect(2); w.hello(8, 'b'); assert.equal(w.last(8).players[1].hitBy, id(1)); assert.equal(w.last(8).me.throws, THROWS + 1, 'coming back does not give another one');
-  all(w, [1, 8, 3]); w.run(9250, [1, 8, 3]); assert.equal(w.last(8).players[1].hitBy, null, 'gone with the next question');
+  assert.deepEqual(w.last(2).players[1].hitBy, [id(1), id(3)]); assert.equal(w.last(2).me.throws, THROWS + 2, 'whoever is hit keeps the thing');
+  w.g.disconnect(2); w.hello(8, 'b'); assert.deepEqual(w.last(8).players[1].hitBy, [id(1), id(3)]); assert.equal(w.last(8).me.throws, THROWS + 2, 'coming back does not give another one');
+  all(w, [1, 8, 3]); w.run(9250, [1, 8, 3]); assert.deepEqual(w.last(8).players[1].hitBy, [], 'gone with the next question');
 });
 
 test('everybody ready: no waiting; one missing: the clock decides', () => {
@@ -125,6 +125,13 @@ test('a break after every third question, never right before the last one, and i
   const w = setup(7); w.hello(1, 'a'); w.g.start(); const seen = [];
   for (let i = 0; i < 400 && w.g.phase !== 'final'; i++) { if (w.g.phase === 'question') all(w, [1]); if (w.g.phase === 'break' && seen.at(-1) !== w.g.qn) { seen.push(w.g.qn); assert.equal(w.last(1).players[0].given, w.g.qn + 1); const r = Game.restore(JSON.parse(w.saved), w.opts); assert.equal(r.paused, true); assert.equal(r.phase, 'break'); } w.run(1000, [1]); }
   assert.deepEqual(seen, [2]); assert.equal(w.g.phase, 'final');
+});
+
+test('each phone gets the question in its own language, and the same answer counts', () => {
+  const w = setup(1); w.g.questions[0] = { ...w.g.questions[0], text: { el: 'ερώτηση', en: 'question' }, options: { el: ['α', 'β', 'γ', 'δ'], en: ['a', 'b', 'c', 'd'] }, category: { el: 'κ', en: 'c' } };
+  ['el', 'en', undefined].forEach((lang, i) => w.g.message(i + 1, { t: 'hello', v: PROTOCOL, secret: S('abc'[i]), name: 'x' + i, lang })); w.g.start();
+  assert.deepEqual([1, 2, 3].map(i => w.last(i).q.text), ['ερώτηση', 'question', 'question']); assert.equal(w.last(1).q.options[3], 'δ');
+  all(w, [1, 2, 3], w.g.questions[0].correct); assert.ok(w.last(1).players.every(p => p.gain > 0));
 });
 
 test('every neighbour is a character once, and an unknown one gets a free neighbour', () => {

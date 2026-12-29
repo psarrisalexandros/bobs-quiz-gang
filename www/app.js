@@ -1,6 +1,8 @@
 import { Game, CHARACTERS, LIMIT, PROTOCOL } from './engine.js';
 import { ART, ITEMS, PEOPLE, itemOf, portrait } from './characters.js';
-import { breakScene, finalScene, secs } from './scenes.js';
+import { breakScene, finalScene } from './scenes.js';
+import { buildHouse, updateHouse } from './house.js';
+import { NAMES, lang, secs, setLang, t } from './i18n.js';
 import { clearFx, fxKey, hitFx, orderOf } from './fx.js';
 import { Client } from './client.js';
 import { QUESTIONS } from './questions.js';
@@ -29,7 +31,7 @@ function log(kind, text = '') {
 
 const profile = store.get('profile') ?? { name: '', char: CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)], secret: random(16) };
 if (!PEOPLE[profile.char]) profile.char = CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
-store.set('profile', profile);
+profile.lang = lang; store.set('profile', profile);
 
 Lan?.addListener('lan', e => {
   if (lines.has(e.conn)) {
@@ -79,12 +81,12 @@ async function host(saved = null) {
   leave(false); byHand = false;
   const opts = {
     questions: QUESTIONS, log,
-    send: (c, m) => { const t = JSON.stringify(m); if (c === 0) { const s = localLine; queueMicrotask(() => s?.onmessage?.(t)); } else Lan.send({ conn: c, text: t }); },
+    send: (c, m) => { const x = JSON.stringify(m); if (c === 0) { const s = localLine; queueMicrotask(() => s?.onmessage?.(x)); } else Lan.send({ conn: c, text: x }); },
     save: s => store.set('host', s.phase === 'final' ? null : { at: Date.now(), port: hostInfo?.port ?? 47800, game: s })
   };
   const g = saved ? Game.restore(saved.game, opts) : new Game({ gid: random(4), ...opts });
   try { hostInfo = await Lan.host({ port: saved?.port ?? 47800, gid: g.gid, name: profile.name }); }
-  catch (e) { log('host failed', e.message); return veil('Δεν άνοιξε το παιχνίδι', 'Έλεγξε ότι το Wi-Fi είναι ανοιχτό και δοκίμασε ξανά.', () => { veil(); home(); }); }
+  catch (e) { log('host failed', e.message); return veil(t('The game did not open'), t('Check that Wi-Fi is on and try again.'), () => { veil(); home(); }); }
   game = g; log('host', `${hostInfo.addresses.join(' ')} :${hostInfo.port}`);
   g.timer = setInterval(() => g.tick(), 200);
   g.watch = setInterval(checkAddress, 4000);
@@ -142,8 +144,8 @@ function join(urls, gid, own = false) {
     onStatus: (s, why) => {
       log(s, why ?? '');
       if (s === 'lost') dropsSeen++;
-      if (s === 'refused') { store.set('last', null); leave(); return veil({ full: 'Η παρέα είναι πλήρης', version: 'Χρειάζεται η ίδια έκδοση σε όλα τα κινητά' }[why] ?? 'Δεν έγινε σύνδεση', '', () => { veil(); home(); }); }
-      if (s === 'replaced') { leave(); return veil('Μπήκες από άλλη οθόνη', '', () => { veil(); home(); }); }
+      if (s === 'refused') { store.set('last', null); leave(); return veil({ full: t('The gang is full'), version: t('All phones need the same version') }[why] ?? t('Could not connect'), '', () => { veil(); home(); }); }
+      if (s === 'replaced') { leave(); return veil(t('You joined from another screen'), '', () => { veil(); home(); }); }
       drawLine();
     },
     rediscover: Lan && !own ? found => {
@@ -157,53 +159,59 @@ function join(urls, gid, own = false) {
 function leave(bye = true) {
   me?.stop(bye); me = null; waitingFor = null; veil();
   if (game) { clearInterval(game.timer); clearInterval(game.watch); game = null; Lan.unhost(); }
-  clearFx(); scene(null);
+  clearFx(); scene(null); house(null); $('rows').replaceChildren();
   if (bye) { store.set('last', null); }
 }
 function exit() { if (game) store.set('host', null); leave(); home(); }
 
 /* ---- screens ---- */
+function words() {
+  document.documentElement.lang = lang; document.title = t('Bob’s Quiz Gang');
+  $('cut').textContent = t('Test: no Wi-Fi for 8 s'); document.querySelector('#test summary').textContent = t('Test log'); $('cam').querySelector('button').textContent = t('Cancel');
+}
+words();
 function home() {
   view = 'home'; games.clear();
   Lan?.browse().catch(e => log('browse failed', e.message));
-  const name = el('input'); name.placeholder = 'Το όνομά σου'; name.maxLength = 14; name.value = profile.name;
+  const name = el('input'); name.placeholder = t('Your name'); name.maxLength = 14; name.value = profile.name;
   name.addEventListener('input', () => { profile.name = name.value; store.set('profile', profile); });
   const pick = el('div', 'pick');
   const show = () => {
-    const w = PEOPLE[profile.char], does = el('p'); pick.innerHTML = portrait(profile.char, 'happy'); does.innerHTML = ITEMS[w.item]; does.append(`Πετάει ${w.throws}. ${w.does}`);
-    pick.append(el('div', '', '', [el('div', 'gold', w.name), el('p', 'dim', w.bio), does]));
+    const w = PEOPLE[profile.char], does = el('p'); pick.innerHTML = portrait(profile.char, 'happy'); does.innerHTML = ITEMS[w.item]; does.append(`${t('Throws {what}.', { what: t(w.throws) })} ${t(w.does)}`);
+    pick.append(el('div', '', '', [el('div', 'gold', t(w.name)), el('p', 'dim', t(w.bio)), does]));
   };
   const chars = el('div', 'chars', '', CHARACTERS.map(c => {
     const b = btn('', c === profile.char ? 'on' : '', () => { profile.char = c; store.set('profile', profile); chars.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); show(); });
-    b.innerHTML = portrait(c); b.setAttribute('aria-label', PEOPLE[c].name); return b;
+    b.innerHTML = portrait(c); b.setAttribute('aria-label', t(PEOPLE[c].name)); return b;
   }));
   show();
   const need = f => () => { if (!profile.name.trim()) { name.focus(); name.style.borderColor = 'var(--bad)'; return; } f(); };
-  const parts = [el('h1', '', 'Η Παρέα του Μπομπ'), name, pick, chars];
+  const other = Object.keys(NAMES).filter(l => l !== lang), tongues = other.map(l => { const b = btn(NAMES[l], 'small lang', () => { setLang(l); profile.lang = l; store.set('profile', profile); words(); home(); }); b.lang = l; return b; });
+  const parts = [...tongues, el('h1', '', t('Bob’s Quiz Gang')), name, pick, chars];
   const saved = store.get('host'), q = new URLSearchParams(location.search);
-  if (window.__demo) parts.push(btn('Παίξε', 'main', need(() => host())), el('p', 'dim center', 'Δοκιμή στον browser: οι άλλοι τρεις παίκτες είναι ψεύτικοι, αλλά πετάνε πράγματα στ’ αλήθεια.'));
+  if (window.__demo) parts.push(btn(t('Play'), 'main', need(() => host())), el('p', 'dim center', t('Browser trial: the other three players are made up, but the things they throw are real.')));
   else if (Lan) {
-    if (saved && saved.game.v === PROTOCOL && Date.now() - saved.at < 6 * 3600e3 && saved.game.phase !== 'lobby') parts.push(btn('Συνέχισε το παιχνίδι που έστησες', 'main', need(() => host(saved))));
-    parts.push(btn('Στήσε παιχνίδι', 'main', need(() => host())), btn('Σκάναρε το QR του φίλου σου', '', need(scan)), el('p', 'dim', 'Παιχνίδια στο ίδιο Wi-Fi'), el('div', 'list'));
+    if (saved && saved.game.v === PROTOCOL && Date.now() - saved.at < 6 * 3600e3 && saved.game.phase !== 'lobby') parts.push(btn(t('Continue the game you started'), 'main', need(() => host(saved))));
+    parts.push(btn(t('Start a game'), 'main', need(() => host())), btn(t('Scan your friend’s QR code'), '', need(scan)), el('p', 'dim', t('Games on the same Wi-Fi')), el('div', 'list'));
     parts.at(-1).id = 'games';
   } else if (q.get('p')) {
-    parts.push(btn('Μπες στο παιχνίδι', 'main', need(() => join([`ws://${location.hostname}:${+q.get('p')}`], q.get('g')))));
+    parts.push(btn(t('Join the game'), 'main', need(() => join([`ws://${location.hostname}:${+q.get('p')}`], q.get('g')))));
   }
   main.replaceChildren(...parts); drawGames(); drawLine();
 }
 
 function drawGames() {
   const box = $('games'); if (!box) return;
-  const list = [...games.values()].map(g => btn(`Μπες: το παιχνίδι ${g.name ? 'με ' + g.name : ''}`, '', () => { if (!profile.name.trim()) return main.querySelector('input').focus(); join(g.urls, g.gid); }));
-  box.replaceChildren(...(list.length ? list : [el('p', 'dim', 'Ψάχνω…')]));
+  const list = [...games.values()].map(g => btn(g.name ? t('Join {name}’s game', { name: g.name }) : t('Join the game'), '', () => { if (!profile.name.trim()) return main.querySelector('input').focus(); join(g.urls, g.gid); }));
+  box.replaceChildren(...(list.length ? list : [el('p', 'dim', t('Looking…'))]));
 }
 
 async function scan() {
   const box = $('cam'), video = box.querySelector('video'); let stream, on = true;
-  const stop = () => { on = false; box.classList.remove('on'); stream?.getTracks().forEach(t => t.stop()); };
+  const stop = () => { on = false; box.classList.remove('on'); stream?.getTracks().forEach(x => x.stop()); };
   box.querySelector('button').onclick = stop;
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
-  catch (e) { log('camera', e.name); return veil('Δεν άνοιξε η κάμερα', 'Δώσε άδεια για την κάμερα από τις ρυθμίσεις του κινητού.', () => veil()); }
+  catch (e) { log('camera', e.name); return veil(t('The camera did not open'), t('Allow the camera in the phone’s settings.'), () => veil()); }
   box.classList.add('on'); video.srcObject = stream; await video.play();
   const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
   const look = () => {
@@ -211,8 +219,8 @@ async function scan() {
     if (video.videoWidth) {
       const k = Math.min(1, 640 / video.videoWidth); c.width = video.videoWidth * k; c.height = video.videoHeight * k;
       x.drawImage(video, 0, 0, c.width, c.height);
-      const r = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height), t = r && readLink(r.data);
-      if (t) { stop(); return join(t.urls, t.gid); }
+      const r = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height), l = r && readLink(r.data);
+      if (l) { stop(); return join(l.urls, l.gid); }
     }
     setTimeout(look, 120);
   };
@@ -226,20 +234,20 @@ function readLink(text) {
   } catch { return null; }
 }
 
-function veil(title, sub = '', f = exit) { $('veil').classList.toggle('on', !!title); if (title) { $('veilT').textContent = title; $('veilS').textContent = sub; $('veilB').textContent = f === exit ? 'Έξοδος' : 'Εντάξει'; $('veilB').onclick = f; } }
+function veil(title, sub = '', f = exit) { $('veil').classList.toggle('on', !!title); if (title) { $('veilT').textContent = title; $('veilS').textContent = sub; $('veilB').textContent = f === exit ? t('Leave') : t('OK'); $('veilB').onclick = f; } }
 
 function drawLine() {
-  if (view !== 'game' || !me) { $('net').textContent = 'Χωρίς σύνδεση'; $('cut').hidden = true; return; }
+  if (view !== 'game' || !me) { $('net').textContent = t('Not connected'); $('cut').hidden = true; return; }
   $('cut').hidden = !!game && !window.__demo;
-  $('net').textContent = window.__demo ? `Διακοπές ${dropsSeen}` : game ? `Host ${hostInfo?.addresses[0] ?? 'χωρίς Wi-Fi'}` : `${me.rtt ?? '–'} ms · διακοπές ${dropsSeen}`;
+  $('net').textContent = window.__demo ? '' : game ? `Host ${hostInfo?.addresses[0] ?? '–'}` : `${me.rtt ?? '–'} ms · ↯ ${dropsSeen}`;
   const s = me.state;
   /* while the time still runs, the player can go on answering without a line: the answer leaves when the line is back */
   const offline = !me.welcomed && s?.phase === 'question' && !s.paused && me.elapsed() < LIMIT;
   $('net').classList.toggle('off', offline);
-  if (offline) { $('net').textContent = 'Χάθηκε η σύνδεση, ξαναμπαίνεις…'; $('cut').hidden = true; return veil(); }
-  if (!me.welcomed) return veil(s ? 'Χάθηκε η σύνδεση' : 'Σύνδεση…', s ? 'Ξαναμπαίνεις αυτόματα, οι βαθμοί σου είναι ασφαλείς.' : 'Πρέπει να είστε στο ίδιο Wi-Fi.');
-  if (s?.paused && game && byHand) { veil('Παύση', '', () => { byHand = false; game?.resume(); }); $('veilB').textContent = 'Συνέχεια'; return; }
-  if (s?.paused) return veil('Παύση', game ? 'Συνεχίζουμε μόλις γυρίσουν όλοι.' : 'Περιμένουμε όποιον έστησε το παιχνίδι.');
+  if (offline) { $('net').textContent = t('Connection lost, getting you back in…'); $('cut').hidden = true; return veil(); }
+  if (!me.welcomed) return veil(s ? t('Connection lost') : t('Connecting…'), s ? t('You will be back in automatically. Your points are safe.') : t('You must all be on the same Wi-Fi.'));
+  if (s?.paused && game && byHand) { veil(t('Paused'), '', () => { byHand = false; game?.resume(); }); $('veilB').textContent = t('Continue'); return; }
+  if (s?.paused) return veil(t('Paused'), game ? t('We go on as soon as everybody is back.') : t('Waiting for the phone that started the game.'));
   veil();
 }
 
@@ -247,7 +255,7 @@ const playerRow = (p, s) => {
   const r = el('div', `row${p.on ? '' : ' off'}${p.id === s.me.id ? ' me' : ''}`);
   const took = p.ms == null ? null : el('small', p.gain ? 'ok' : 'no', `${p.gain ? '✓' : '✗'} ${secs(p.ms)}`), n = el('span', 'n', '', [el('b', '', p.name)]);
   if (took && p.gain && s.players.every(x => !x.gain || x.ms >= p.ms)) took.insertAdjacentHTML('beforeend', ART.bolt);
-  if (!p.on) n.append(el('small', '', 'εκτός, ξαναμπαίνει')); else if (took) n.append(took); else if (s.phase === 'reveal') n.append(el('small', '', 'δεν πρόλαβε')); else if (s.phase === 'lobby') n.append(el('small', '', PEOPLE[p.char].name));
+  if (!p.on) n.append(el('small', '', t('away, coming back'))); else if (took) n.append(took); else if (s.phase === 'reveal') n.append(el('small', '', t('ran out of time'))); else if (s.phase === 'lobby') n.append(el('small', '', t(PEOPLE[p.char].name)));
   r.innerHTML = portrait(p.char, s.phase !== 'reveal' ? 'idle' : p.gain ? 'happy' : 'sad'); r.append(n);
   if (s.phase === 'lobby') return r;
   const sc = el('span', 's', String(p.score)); if (p.gain) sc.prepend(el('small', '', '+' + p.gain)); r.append(sc);
@@ -259,24 +267,31 @@ const playerRow = (p, s) => {
 function throwBtn(p, s) {
   if (p.id === s.me.id) { const own = el('span', 'item'); own.style.width = '50px'; return own; }
   const b = btn('', s.me.aim === p.id ? 'aimed' : '', () => me?.throwAt(p.id)), mine = s.players.find(x => x.id === s.me.id);
-  b.innerHTML = itemOf(mine.char); b.setAttribute('aria-label', `Πέτα στον παίκτη ${p.name}`);
-  b.disabled = s.me.aim != null || !s.me.throws || !p.on || s.me.taken.includes(p.id);
+  b.innerHTML = itemOf(mine.char); b.setAttribute('aria-label', t('Throw at {name}', { name: p.name }));
+  b.disabled = s.me.aim != null || !s.me.throws || !p.on;
   return b;
 }
 const throwLine = s => {
   const mine = s.players.find(x => x.id === s.me.id), what = PEOPLE[mine.char].throws, to = s.players.find(x => x.id === s.me.aim);
-  if (to) return `Έφυγε! Θα προσγειωθεί στην επόμενη ερώτηση: ${to.name}.`;
-  return s.me.throws ? `Πάτα στο πορτοκαλί και πέτα ${what}. Σου ${s.me.throws === 1 ? 'μένει 1 ρίψη' : `μένουν ${s.me.throws} ρίψεις`}.` : 'Δεν έχεις τι να πετάξεις. Αν σε πετύχουν, το κρατάς.';
+  if (to) return t('On its way! It lands in the next question: {name}.', { name: to.name });
+  return s.me.throws ? t('Tap the orange button to throw {what}. Throws left: {n}.', { what: t(what), n: s.me.throws }) : t('Nothing left to throw. Whatever hits you, you keep.');
 };
 
 /* one remark per question, from somebody who has a reason to talk; the same on every phone */
 function talk(s) {
   const by = f => s.players.filter(f).sort((a, b) => a.ms - b.ms || a.id - b.id), good = by(p => p.gain > 0), bad = by(p => p.wrong), n = s.qn + s.round;
   const w = good.length && (n % 2 || !bad.length) ? good[0] : bad[n % (bad.length || 1)];
-  const e = el('div', 'talk');
-  if (!w) { e.innerHTML = portrait('zombie'); e.append(el('p', '', 'Μμμ… κανείς; Και ήρθα για τα μυαλά σας.', [])); return e; }
-  const ok = w.gain > 0, lines = PEOPLE[w.char][ok ? 'win' : 'lose']; e.innerHTML = portrait(w.char, ok ? 'smug' : 'sad');
-  e.append(el('p', '', '', [el('b', '', w.name), lines[(n >> 1) % lines.length]])); return e;
+  if (!w) return null;
+  const lines = PEOPLE[w.char][w.gain > 0 ? 'win' : 'lose'];
+  return { id: w.id, text: t(lines[(n >> 1) % lines.length]) };
+}
+
+/* the house stands there from the first question to the last, and only its climbers move */
+function house(s) {
+  const box = $('house'), on = s && ['question', 'reveal'].includes(s.phase);
+  if (!on) return box.replaceChildren();
+  let h = box.firstChild; if (h?.dataset.who !== s.players.map(p => p.id + p.char).join()) { h = buildHouse(s); box.replaceChildren(h); }
+  updateHouse(h, s, s.phase === 'reveal' ? talk(s) : null);
 }
 
 /* breaks and the final play by themselves: they are built once and left alone while the rest is redrawn */
@@ -294,17 +309,17 @@ function draw(s) {
   drawLine();
   if (s.phase !== 'question') { clearFx(); }
   const place = `${s.round}/${s.phase}/${s.qn}`; if (place !== shownKey) { shownKey = place; scrollTo(0, 0); }
-  const ranked = [...s.players].sort((a, b) => b.score - a.score || a.id - b.id), parts = [];
+  const ranked = [...s.players].sort((a, b) => b.score - a.score || a.id - b.id), above = []; let parts = above;
   scene(s.phase === 'break' ? place : s.phase === 'final' ? place : null, () => s.phase === 'break' ? breakScene(s) : finalScene(s, ranked, s.me.id));
   if (s.phase === 'lobby') {
-    parts.push(el('h1', '', 'Μαζευόμαστε στου Μπομπ'));
+    parts.push(el('h1', '', t('Gathering at Bob’s')));
     if (game) {
       const link = window.__demo ? null : joinLink();
-      if (window.__demo) parts.push(el('p', 'dim center', 'Στα κινητά εδώ θα είναι το QR για τους φίλους σου.'));
-      else if (link) { const q = window.qrcode(0, 'M'); q.addData(link); q.make(); const box = el('div', 'qr'); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); box.dataset.link = link; parts.push(box, el('p', 'dim center', 'Οι φίλοι σου μπαίνουν από τη λίστα της εφαρμογής ή σκανάροντας αυτό.')); }
-      else parts.push(el('p', 'center', 'Σύνδεσε το κινητό σε Wi-Fi ή άνοιξε το hotspot του.'));
-      parts.push(btn(`Ξεκινάμε (${s.players.filter(p => p.on).length})`, 'main', () => game?.start()));
-    } else parts.push(el('p', 'dim center', 'Είσαι μέσα. Περιμένουμε να ξεκινήσει το παιχνίδι.'));
+      if (window.__demo) parts.push(el('p', 'dim center', t('On real phones your friends’ QR code will be here.')));
+      else if (link) { const q = window.qrcode(0, 'M'); q.addData(link); q.make(); const box = el('div', 'qr'); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); box.dataset.link = link; parts.push(box, el('p', 'dim center', t('Your friends join from the list in the app or by scanning this.'))); }
+      else parts.push(el('p', 'center', t('Connect the phone to Wi-Fi or turn on its hotspot.')));
+      parts.push(btn(t('Let’s go ({n})', { n: s.players.filter(p => p.on).length }), 'main', () => game?.start()));
+    } else parts.push(el('p', 'dim center', t('You are in. Waiting for the game to start.')));
     parts.push(el('div', 'list', '', s.players.map(p => playerRow(p, s))));
   } else if (s.q) {
     const mine = s.me.choice ?? me.waiting()?.choice ?? null, open = s.phase === 'question';
@@ -314,33 +329,32 @@ function draw(s) {
       const b = btn(o, `${i === mine ? 'mine ' : ''}${!open && i === s.correct ? 'right' : !open && i === mine ? 'wrong' : ''}`, () => { if (me.answer(i)) draw(me.state); });
       b.disabled = !open || (mine != null && i !== mine); if (order) b.style.order = order[i]; return b;
     }).filter((b, i) => open || i === s.correct || i === mine));
-    parts.push(el('div', 'head dim', '', [el('span', '', `${s.qn + 1}/${s.total} · ${s.q.category}`), el('span', '', ['', 'Εύκολη', 'Μέτρια', 'Δύσκολη'][s.q.difficulty])]), bar, el('div', 'stage', '', [el('h2', '', s.q.text), opts]));
+    parts.push(el('div', 'head dim', '', [el('span', '', `${s.qn + 1}/${s.total} · ${s.q.category}`), el('span', '', ['', t('Easy'), t('Medium'), t('Hard')][s.q.difficulty])]), bar, el('div', 'stage', '', [el('h2', '', s.q.text), opts]));
+    const below = []; parts = below;
     if (open) {
       const ms = s.me.ms ?? me.waiting()?.ms;
-      parts.push(el('p', 'dim center', ms != null ? `Απάντησες σε ${secs(ms)}. Περιμένουμε τους άλλους.` : ' '), el('div', 'crowd', '', s.players.map(p => {
-        const d = el('div', `${p.answered ? 'done' : ''}${p.on ? '' : ' off'}`); d.innerHTML = portrait(p.char, p.hitBy ? 'sad' : 'idle'); d.append(el('span', '', p.name));
-        if (p.hitBy) d.insertAdjacentHTML('beforeend', itemOf(s.players.find(x => x.id === p.hitBy)?.char).replace('class="art', 'class="hit art')); return d;
-      })));
+      parts.push(el('p', 'dim center', ms != null ? t('You answered in {s}. Waiting for the others.', { s: secs(ms) }) : ' '));
     } else {
-      parts.push(talk(s), el('div', 'list', '', ranked.map(p => playerRow(p, s))));
+      if (!s.players.some(p => p.ms != null)) parts.push(el('p', 'dim center', t('Mmm… nobody? And I came for your brains.')));
+      parts.push(el('div', 'list', '', ranked.map(p => playerRow(p, s))));
       if (s.qn + 1 < s.total && s.players.length > 1) parts.push(el('p', 'dim center', throwLine(s)));
     }
   } else if (s.phase === 'final') {
     parts.push(el('div', 'list', '', ranked.map(p => playerRow(p, s))));
-    parts.push(el('p', 'dim', 'Σωστές και επιστροφές: ' + ranked.map(p => `${p.name} ${p.right}/${s.total}, ${p.returns}`).join(' · ')));
-    if (game) parts.push(btn('Πάλι από την αρχή', 'main', () => game?.start()));
+    parts.push(el('p', 'dim', t('Right answers and returns:') + ' ' + ranked.map(p => `${p.name} ${p.right}/${s.total}, ${p.returns}`).join(' · ')));
+    if (game) parts.push(btn(t('Once more from the start'), 'main', () => game?.start()));
   }
   if (s.phase === 'reveal' || s.phase === 'break') {
-    const on = s.players.filter(p => p.on), b = btn(s.me.ready ? `Περιμένουμε: ${on.filter(p => !p.ready).map(p => p.name).join(', ') || '…'}` : 'Πάμε παρακάτω', 'main', () => me?.ready());
+    const on = s.players.filter(p => p.on), b = btn(s.me.ready ? t('Waiting for: {names}', { names: on.filter(p => !p.ready).map(p => p.name).join(', ') || '…' }) : t('Next'), 'main', () => me?.ready());
     b.id = 'go'; b.disabled = s.me.ready; parts.push(b);
   }
-  if (game && ['question', 'reveal', 'break'].includes(s.phase)) parts.push(btn('Παύση', 'small', () => { byHand = true; game.pause(); }));
-  if (s.phase === 'lobby' || s.phase === 'final') parts.push(btn('Έξοδος', 'small', exit));
-  main.replaceChildren(...parts);
-  const self = s.players.find(p => p.id === s.me.id), by = s.phase === 'question' && self?.hitBy && s.players.find(p => p.id === self.hitBy);
-  if (by && !s.paused) {
+  if (game && ['question', 'reveal', 'break'].includes(s.phase)) parts.push(btn(t('Pause'), 'small', () => { byHand = true; game.pause(); }));
+  if (s.phase === 'lobby' || s.phase === 'final') parts.push(btn(t('Leave'), 'small', exit));
+  main.replaceChildren(...above); house(s); $('rows').replaceChildren(...(parts === above ? [] : parts));
+  const hits = s.phase === 'question' ? (s.players.find(p => p.id === s.me.id)?.hitBy ?? []).map(id => s.players.find(p => p.id === id)).filter(Boolean) : [];
+  if (hits.length && !s.paused) {
     const key = `${s.gid}/${s.round}/${s.qn}`, done = (s.me.choice ?? me.waiting()?.choice) != null;
-    if (done) { if (fxKey() === key) clearFx(); } else hitFx({ key, char: by.char, name: by.name, elapsed: me.elapsed() });
+    if (done) { if (fxKey() === key) clearFx(); } else hitFx({ key, hits: hits.map(p => ({ char: p.char, name: p.name })), late: me.elapsed() > 3000 });
   }
 }
 
