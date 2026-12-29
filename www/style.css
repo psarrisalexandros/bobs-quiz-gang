@@ -58,6 +58,7 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-o
 /* the neighbours are alive */
 .eye{animation:blink 4.3s infinite}.portrait-b .eye{animation-delay:1.3s}
 .wobble{transform-origin:50px 20px;animation:wobble 2.6s ease-in-out infinite}
+.heave{transform-origin:50px 15px;animation:heave 1.8s ease-in-out infinite}@keyframes heave{0%,100%{transform:rotate(-1.5deg)}50%{transform:rotate(1.5deg) translateY(-2px)}}
 .bee{animation:beefly 2.2s ease-in-out infinite}.bee:nth-of-type(2n){animation-duration:1.7s;animation-direction:reverse}
 .float{animation:floaty 2s ease-in-out infinite}.orbit{animation:orbit 3.4s ease-in-out infinite}.look{animation:look 3.8s infinite}
 .puff{animation:floaty 1.7s ease-in-out infinite}.spark{transform-origin:83px -4px;animation:spark .9s ease-in-out infinite}.zap{animation:floaty 1.1s steps(2) infinite}
@@ -158,4 +159,4 @@ body.fx{touch-action:none}
 .awards{display:grid;gap:8px}.final .award{animation:none}
 .won .champ{color:var(--gold);animation:cup 1.2s ease-in-out infinite}
 
-@media (prefers-reduced-motion:reduce){.fx-land.fx-bass .stage{animation-duration:1.6s}.rays,.confetti>i,.burst i,.hop,.won .champ{animation-iteration-count:1}.eye,.wobble,.bee,.float,.orbit,.look,.puff,.spark,.zap,.glow{animation:none}}
+@media (prefers-reduced-motion:reduce){.fx-land.fx-bass .stage{animation-duration:1.6s}.rays,.confetti>i,.burst i,.hop,.won .champ{animation-iteration-count:1}.eye,.wobble,.heave,.bee,.float,.orbit,.look,.puff,.spark,.zap,.glow{animation:none}}
