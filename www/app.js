@@ -170,7 +170,8 @@ function home() {
   const need = f => () => { if (!profile.name.trim()) { name.focus(); name.style.borderColor = 'var(--bad)'; return; } f(); };
   const parts = [el('h1', '', 'Κουίζ με τον Μπομπ'), el('p', 'dim center', 'Δοκιμή σύνδεσης'), name, chars];
   const saved = store.get('host'), q = new URLSearchParams(location.search);
-  if (Lan) {
+  if (window.__demo) parts.push(btn('Παίξε', 'main', need(() => host())), el('p', 'dim center', 'Δοκιμή στον browser: οι άλλοι τρεις παίκτες είναι ψεύτικοι.'));
+  else if (Lan) {
     if (saved && Date.now() - saved.at < 6 * 3600e3 && saved.game.phase !== 'lobby') parts.push(btn('Συνέχισε το παιχνίδι που έστησες', 'main', need(() => host(saved))));
     parts.push(btn('Στήσε παιχνίδι', 'main', need(() => host())), btn('Σκάναρε το QR του φίλου σου', '', need(scan)), el('p', 'dim', 'Παιχνίδια στο ίδιο Wi-Fi'), el('div', 'list'));
     parts.at(-1).id = 'games';
@@ -218,8 +219,8 @@ function veil(title, sub = '', f = exit) { $('veil').classList.toggle('on', !!ti
 
 function drawLine() {
   if (view !== 'game' || !me) { $('net').textContent = 'Χωρίς σύνδεση'; $('cut').hidden = true; return; }
-  $('cut').hidden = !!game;
-  $('net').textContent = game ? `Host ${hostInfo?.addresses[0] ?? 'χωρίς Wi-Fi'}` : `${me.rtt ?? '–'} ms · διακοπές ${dropsSeen}`;
+  $('cut').hidden = !!game && !window.__demo;
+  $('net').textContent = window.__demo ? `Διακοπές ${dropsSeen}` : game ? `Host ${hostInfo?.addresses[0] ?? 'χωρίς Wi-Fi'}` : `${me.rtt ?? '–'} ms · διακοπές ${dropsSeen}`;
   const s = me.state;
   /* while the time still runs, the player can go on answering without a line: the answer leaves when the line is back */
   const offline = !me.welcomed && s?.phase === 'question' && !s.paused && me.elapsed() < LIMIT;
@@ -246,8 +247,9 @@ function draw(s) {
   if (s.phase === 'lobby') {
     parts.push(el('h1', '', 'Μαζευόμαστε'));
     if (game) {
-      const link = joinLink();
-      if (link) { const q = window.qrcode(0, 'M'); q.addData(link); q.make(); const box = el('div', 'qr'); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); box.dataset.link = link; parts.push(box, el('p', 'dim center', 'Οι φίλοι σου μπαίνουν από τη λίστα της εφαρμογής ή σκανάροντας αυτό.')); }
+      const link = window.__demo ? null : joinLink();
+      if (window.__demo) parts.push(el('p', 'dim center', 'Στα κινητά εδώ θα είναι το QR για τους φίλους σου.'));
+      else if (link) { const q = window.qrcode(0, 'M'); q.addData(link); q.make(); const box = el('div', 'qr'); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); box.dataset.link = link; parts.push(box, el('p', 'dim center', 'Οι φίλοι σου μπαίνουν από τη λίστα της εφαρμογής ή σκανάροντας αυτό.')); }
       else parts.push(el('p', 'center', 'Σύνδεσε το κινητό σε Wi-Fi ή άνοιξε το hotspot του.'));
       parts.push(btn(`Ξεκινάμε (${s.players.filter(p => p.on).length})`, 'main', () => game?.start()));
     } else parts.push(el('p', 'dim center', 'Είσαι μέσα. Περιμένουμε να ξεκινήσει το παιχνίδι.'));
@@ -275,7 +277,7 @@ setInterval(() => { const b = $('bar'); if (b && me) b.firstChild.style.transfor
 setInterval(drawLineIfNeeded, 1500);
 function drawLineIfNeeded() { if (view === 'game' && me && !me.state?.paused) drawLine(); }
 
-$('cut').addEventListener('click', () => { if (!me || game) return; log('cut for 8 s'); cutUntil = performance.now() + 8000; me.lost(); });
+$('cut').addEventListener('click', () => { if (!me || (game && !window.__demo)) return; log('cut for 8 s'); cutUntil = performance.now() + 8000; me.lost(); });
 
 /* the app was closed in the middle of somebody else's game: go straight back in */
 const last = store.get('last'), fromLink = new URLSearchParams(location.search).get('g');
