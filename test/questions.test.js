@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, QUESTIONS, deal, keyOf, shuffled } from '../www/questions.js';
+import { LEVELS, QUESTIONS, choices, deal, keyOf, pick, shuffled } from '../www/questions.js';
 
 test('every question is complete and has a source', () => {
   assert.equal(new Set(QUESTIONS.map(keyOf)).size, QUESTIONS.length, 'no question twice');
@@ -20,5 +20,15 @@ test('a game goes from easy to hard, mixes the categories, and nothing comes bac
       if (g < 16) assert.ok(keys.every(k => !seen.includes(k)), 'game ' + g); else assert.ok(!keys.some(k => seen.slice(-30).includes(k)));
       seen = [...seen.filter(k => !keys.includes(k)), ...keys];
     }
+  }
+});
+test('the vote offers four categories, and brings a question that is as hard, new to the game and played the longest ago', () => {
+  for (let run = 0; run < 300; run++) for (const n of [0, 3, 6, 9]) {
+    const list = JSON.parse(JSON.stringify(deal())), on = choices(list, n), names = on.map(c => c.en);     /* a game that was put away and opened again has copies */
+    assert.equal(new Set(names).size, 4); for (const near of [list[n - 1], list[n + 1]]) assert.ok(!near || !names.includes(near.category.en));
+    const c = on[run % 4], same = QUESTIONS.filter(q => q.category === c && q.difficulty === list[n].difficulty), old = same[run % same.length], seen = same.filter(q => q !== old).map(keyOf);
+    const q = pick(list, n, c, seen); assert.equal(q.category.en, c.en); assert.equal(q.difficulty, list[n].difficulty);
+    if (list[n].category.en === c.en) assert.equal(q, list[n]);
+    else { assert.ok(!list.some(x => keyOf(x) === keyOf(q))); if (!list.some(x => keyOf(x) === keyOf(old))) assert.equal(keyOf(q), keyOf(old)); }
   }
 });

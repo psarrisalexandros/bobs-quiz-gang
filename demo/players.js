@@ -26,6 +26,11 @@ window.__lan = {
   send: async ({ conn, text }) => {
     const p = people.find(x => x.id === conn), s = JSON.parse(text), key = `${s.round}/${s.qn}`;
     if (!p?.on || s.t !== 'state' || s.paused) return;
+    if (s.phase === 'vote') {
+      const show = `${s.round}/${s.qn}/vote`; if (p.show === show) return; p.show = show;
+      setTimeout(() => open && p.on && emit('message', p.id, { t: 'vote', round: s.round, qn: s.qn, pick: Math.floor(Math.random() * s.vote.on.length) }), 1200 + Math.random() * 3000);
+      return;
+    }
     /* between questions they throw, mostly at the real player, and then say they are ready */
     if (s.phase === 'reveal' || s.phase === 'break') {
       const show = `${s.round}/${s.qn}/${s.phase}`; if (p.show === show) return; p.show = show;

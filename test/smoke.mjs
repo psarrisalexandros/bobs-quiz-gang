@@ -9,7 +9,7 @@ import { Game } from '../www/engine.js';
 import { QUESTIONS } from '../www/questions.js';
 
 const [mode, arg] = process.argv.slice(2);
-const play = `setInterval(()=>{const m=window.__quiz.me;if(m&&m.state&&m.state.phase==='question')m.answer(0)},300);`;
+const play = `setInterval(()=>{const m=window.__quiz.me;if(m&&m.state&&m.state.phase==='question')m.answer(0);if(m&&m.state&&m.state.vote)m.vote(0)},300);`;
 if (mode === 'script-host') { process.stdout.write(`window.__quiz.host();const w=setInterval(()=>{const g=window.__quiz.game;if(g&&g.players.length>=3){clearInterval(w);g.start()}},200);${play}true`); process.exit(); }
 if (mode === 'script-join') { process.stdout.write(`window.__quiz.join(['${arg}'],null);${play}true`); process.exit(); }
 
@@ -22,6 +22,7 @@ if (mode === 'guests') {
   ['Άννα', 'Βασίλης'].forEach((name, i) => {
     let given = 0, seen = -1;
     const c = new Client({ open, urls: [url], profile: { secret: String(i).repeat(20), name }, onState: s => {
+      if (s.vote && s.vote.by[s.me.id] == null) c.vote(1);
       if (s.phase === 'question' && s.qn !== seen) { seen = s.qn; setTimeout(() => { if (i && s.qn % 3 === 1) c.lost(); const q = QUESTIONS.find(x => x.text.en === s.q.text); if (c.answer(s.q.options.indexOf(q.options.en[q.correct]))) given++; }, 500); }
       if (s.phase === 'final') {
         const me = s.players.find(p => p.id === s.me.id); console.log(name, 'given', given, 'counted', me.right, 'score', me.score, 'returns', me.returns);

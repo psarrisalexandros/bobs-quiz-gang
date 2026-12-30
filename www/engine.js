@@ -4,13 +4,15 @@
 
 import { CHARACTERS } from './characters.js';
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 export const LIMIT = 15000;          /* time to answer */
 const GRACE = 1000;                  /* an answer given at the last moment is still travelling */
 const REVEAL = 9000;                 /* solution, times and throws; shorter as soon as everybody says they are ready */
 const BREAK = 9000;
 const LEAST = 1200;                  /* nobody taps past a screen by accident */
 export const BREAK_EVERY = 3;
+export const VOTE = 10000;           /* the gang picks a category: before the first question, after every three, and so before the last one too */
+const PICKED = 2600;                 /* the winner of the vote stays on the screen for a moment */
 export const THROWS = 2;             /* to begin with; whoever is hit picks the thing up and has one more */
 const WAIT_DROPPED = 6000;           /* how long a question waits for somebody whose line just fell */
 const SILENT = 6000;                 /* no word for this long = not connected */
@@ -35,8 +37,10 @@ const cleanName = s => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').rep
 
 export class Game {
   /* questions: a list, or a function that deals a new list for every game */
-  constructor({ gid, questions, send, save = () => {}, log = () => {}, now = () => Date.now() }) {
-    Object.assign(this, { gid, send, save, log, now });
+  /* choices(list, n): the categories to vote on for question n; pick(list, n, category): the question that takes its place. Without them there is no vote.
+     asked(question): it has just appeared on the screens */
+  constructor({ gid, questions, send, save = () => {}, log = () => {}, now = () => Date.now(), choices = null, pick = null, asked = () => {} }) {
+    Object.assign(this, { gid, send, save, log, now, choices, pick, asked });
     this.deal = typeof questions === 'function' ? questions : () => questions;
     this.questions = [];
     this.players = [];
@@ -49,6 +53,7 @@ export class Game {
     this.aims = {};                  /* chosen during a reveal: { targetId: [throwerId, ...] } */
     this.hits = {};                  /* the same, landing on the question that is open now */
     this.ready = [];
+    this.vote = null;                /* { on: [category, ...], by: { playerId: index }, won, tie } */
     this.round = 0;
     this.nextId = 1;
     this.conns = new Map();          /* connection id -> player id */
@@ -66,6 +71,7 @@ export class Game {
     if (m.t === 'answer') this.answer(p, m);
     if (m.t === 'throw') this.throwAt(p, m);
     if (m.t === 'ready') this.setReady(p, m);
+    if (m.t === 'vote') this.setVote(p, m);
     if (m.t === 'bye') this.drop(p, 'bye');
   }
 
@@ -117,11 +123,42 @@ export class Game {
     if (this.phase !== 'lobby' && this.phase !== 'final') return;
     for (const p of this.players) Object.assign(p, { score: 0, right: 0 }, fresh());
     this.questions = this.deal();
-    this.qn = -1; this.owed = {}; this.aims = {}; this.round++;
-    this.nextQuestion();
+    this.qn = -1; this.owed = {}; this.aims = {}; this.answers = {}; this.round++;
+    this.forward();
+  }
+
+  /* a vote, if one is due, and then the question */
+  forward() {
+    const n = this.qn + 1, on = this.choices && n < this.questions.length && n % BREAK_EVERY === 0 ? this.choices(this.questions, n) : [];
+    if (on.length < 2) return this.nextQuestion();
+    this.vote = { on, by: {}, won: null, tie: null };
+    this.phase = 'vote'; this.elapsed = 0; this.ready = []; this.lastTick = this.now();
+    this.changed();
+  }
+
+  setVote(p, m) {
+    const v = this.vote;
+    if (this.phase !== 'vote' || v.won != null || m.round !== this.round || m.qn !== this.qn || !Number.isInteger(m.pick) || !v.on[m.pick] || v.by[p.id] != null) return;
+    v.by[p.id] = m.pick;
+    this.changed();
+  }
+
+  /* most votes win; when it is a draw, the voice that counts is the one of whoever has the fewest points */
+  count() {
+    const v = this.vote, votes = v.on.map((_, i) => Object.values(v.by).filter(x => x === i).length), most = Math.max(...votes);
+    let best = votes.flatMap((x, i) => x === most ? [i] : []);
+    if (most && best.length > 1) {
+      const who = this.players.filter(p => best.includes(v.by[p.id])), low = Math.min(...who.map(p => p.score)), last = who.filter(p => p.score === low);
+      best = [...new Set(last.map(p => v.by[p.id]))];
+      if (last.length === 1) v.tie = last[0].id;
+    }
+    v.won = best[Math.floor(Math.random() * best.length)];
+    const n = this.qn + 1; this.questions[n] = this.pick(this.questions, n, v.on[v.won]) ?? this.questions[n];
+    this.elapsed = 0; this.changed();
   }
 
   nextQuestion() {
+    this.vote = null;
     this.answers = {}; this.elapsed = 0; this.ready = [];
     this.hits = this.aims; this.aims = {};
     for (const id in this.hits) { const p = this.players.find(x => x.id === +id); if (p) { const n = this.hits[id].length; p.hits += n; p.throws += n; } }
@@ -129,6 +166,7 @@ export class Game {
     this.qn++;
     this.phase = this.qn < this.questions.length ? 'question' : 'final';
     this.lastTick = this.now();
+    if (this.phase === 'question') this.asked(this.questions[this.qn]);
     this.changed();
   }
 
@@ -183,8 +221,10 @@ export class Game {
   onward() {
     const done = this.qn + 1, left = this.questions.length - done;
     if (this.phase === 'reveal' && done % BREAK_EVERY === 0 && left > 1) { this.phase = 'break'; this.elapsed = 0; this.ready = []; this.changed(); }
-    else this.nextQuestion();
+    else this.forward();
   }
+
+  get runs() { return this.phase === 'question' || this.phase === 'vote' || SHOWS.includes(this.phase); }
 
   tick() {
     const t = this.now(), step = Math.min(Math.max(0, t - this.lastTick), MAX_STEP);
@@ -192,11 +232,15 @@ export class Game {
     this.lastTick = t;
     if (slept) for (const p of this.players) if (p.on) p.seen = t;      /* it was us who went quiet, not them */
     for (const p of [...this.players]) if (p.on && t - p.seen > SILENT) this.drop(p, 'silent');
-    if (this.paused || (this.phase !== 'question' && !SHOWS.includes(this.phase))) return;
+    if (this.paused || !this.runs) return;
     this.elapsed += step;
     if (this.phase === 'question') {
       const waiting = this.players.some(p => !this.answers[p.id] && (p.on || this.elapsed - p.droppedAt < WAIT_DROPPED));
       if (this.elapsed >= LIMIT + GRACE || (!waiting && this.players.length)) this.reveal();
+    } else if (this.phase === 'vote') {
+      const v = this.vote, on = this.players.filter(p => p.on);
+      if (v.won != null) { if (this.elapsed >= PICKED) this.nextQuestion(); }
+      else if (this.elapsed >= VOTE || (on.length && on.every(p => v.by[p.id] != null))) this.count();
     } else {
       const on = this.players.filter(p => p.on), all = on.length && on.every(p => this.ready.includes(p.id));
       if (this.elapsed >= (this.phase === 'reveal' ? REVEAL : BREAK) || (all && this.elapsed >= LEAST)) this.onward();
@@ -222,6 +266,7 @@ export class Game {
       t: 'state', gid: this.gid, phase: this.phase, paused: this.paused, round: this.round, qn: this.qn, total: this.questions.length,
       elapsed: Math.round(this.elapsed), limit: LIMIT, summit: this.summit,
       q: q && (open || shown) ? { text: say(q.text, p.lang), options: say(q.options, p.lang), category: say(q.category, p.lang), difficulty: q.difficulty } : null,
+      vote: this.phase === 'vote' ? { on: this.vote.on.map(c => ({ key: say(c), name: say(c, p.lang) })), by: this.vote.by, won: this.vote.won, tie: this.vote.tie, last: this.qn + 2 === this.questions.length } : null,
       correct: shown ? q.correct : null,
       source: shown ? q.source : null,
       me: { id: p.id, choice: this.answers[p.id]?.choice ?? null, ms: this.answers[p.id]?.ms ?? null, throws: p.throws, ready: this.ready.includes(p.id), aim: shown ? this.aimOf(p) : null },
@@ -243,15 +288,15 @@ export class Game {
   }
 
   serialize() {
-    const { gid, phase, qn, elapsed, answers, owed, aims, hits, round, nextId, questions } = this;
-    return { v: PROTOCOL, gid, questions, phase, qn, elapsed, answers, owed, aims, hits, round, nextId, players: this.players.map(({ conn, on, seen, ...p }) => p) };
+    const { gid, phase, qn, elapsed, answers, owed, aims, hits, vote, round, nextId, questions } = this;
+    return { v: PROTOCOL, gid, questions, phase, qn, elapsed, answers, owed, aims, hits, vote, round, nextId, players: this.players.map(({ conn, on, seen, ...p }) => p) };
   }
 
   /* after the host's app was closed completely: everybody is away, the score is as it was, the clock stands still */
   static restore(saved, opts) {
     const g = new Game({ ...opts, gid: saved.gid });
-    const { phase, qn, elapsed, answers, owed, aims, hits, round, nextId, questions } = saved;
-    Object.assign(g, { questions, phase, qn, elapsed, answers, owed, aims, hits, round, nextId, paused: phase === 'question' || SHOWS.includes(phase) });
+    const { phase, qn, elapsed, answers, owed, aims, hits, vote, round, nextId, questions } = saved;
+    Object.assign(g, { questions, phase, qn, elapsed, answers, owed, aims, hits, vote, round, nextId }); g.paused = g.runs;
     g.players = saved.players.map(p => ({ ...p, on: false, conn: null, seen: 0, droppedAt: p.droppedAt ?? elapsed }));
     return g;
   }

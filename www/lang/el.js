@@ -199,5 +199,8 @@ export const el = {
   'Once more from the start': 'Πάλι από την αρχή',
   'Waiting for: {names}': 'Περιμένουμε: {names}',
   'Next': 'Πάμε παρακάτω',
-  ' and ': ' και '
+  ' and ': ' και ',
+  'Vote for the last question': 'Ψηφίστε για την τελευταία ερώτηση',
+  'What is the next question about?': 'Τι θέμα θα έχει η επόμενη ερώτηση;',
+  'It was a draw, so the player with the fewest points decided: {name}.': 'Ισοπαλία! Αποφασίζει όποιος έχει τους λιγότερους πόντους: {name}.'
 };

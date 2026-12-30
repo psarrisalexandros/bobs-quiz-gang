@@ -363,3 +363,16 @@ export function deal(seen = [], rnd = Math.random) {
   }
   return out.map(q => shuffled(q, rnd));
 }
+
+/* the vote for question n: four categories, without the ones right before and after it, and first those that have been heard the least in this game */
+export function choices(list, n, rnd = Math.random) {
+  const near = [list[n - 1], list[n + 1]].map(q => q?.category.en), times = c => list.filter((q, i) => i !== n && q.category.en === c.en).length;
+  return mixed(Object.values(C).filter(c => !near.includes(c.en)), rnd).sort((a, b) => times(a) - times(b)).slice(0, 4);
+}
+/* what the gang voted for: as hard as the question that was there, and again whatever has been played least recently */
+export function pick(list, n, category, seen = [], rnd = Math.random) {
+  if (list[n].category.en === category.en) return list[n];
+  const taken = list.map(keyOf), age = new Map(seen.map((k, i) => [k, i + 1]));
+  const q = mixed(QUESTIONS.filter(x => x.category.en === category.en && x.difficulty === list[n].difficulty && !taken.includes(keyOf(x))), rnd).sort((a, b) => (age.get(keyOf(a)) ?? 0) - (age.get(keyOf(b)) ?? 0))[0];
+  return q && shuffled(q, rnd);
+}

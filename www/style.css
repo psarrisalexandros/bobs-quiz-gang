@@ -188,3 +188,10 @@ body:not(.fx) .stage{transform:none;filter:none}
 
 .lang{align-self:flex-end;justify-self:end;margin-bottom:-6px;min-height:36px!important;padding:3px 12px!important;font-size:14px!important}
 #go{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:3}
+
+/* the vote for a category */
+.vote{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vote button{display:grid;justify-items:center;gap:4px;padding:12px 6px 8px;border-radius:22px;grid-template-rows:auto auto 34px}.vote button>.art{width:min(23vw,104px);height:auto}.vote b{font-size:min(17px,4.4vw);line-height:1.15}
+.vote button:disabled{color:inherit}.vote .mine{background:#7a4fd0;border-color:var(--gold)}.vote .won,.vote .won:disabled{background:var(--gold);color:#22100a;animation:won .5s cubic-bezier(.3,1.6,.6,1)}.vote .lost{opacity:.35}
+.voters{display:flex;justify-content:center;height:34px;min-width:0}h1:has(+.vote){min-height:2.2em;display:grid;place-content:center}.voters .art{flex:0 1 34px;min-width:0;height:34px;margin:0 -2px}
+@keyframes won{from{transform:scale(.8)}}@keyframes run{from{transform:scaleX(1)}to{transform:scaleX(0)}}
