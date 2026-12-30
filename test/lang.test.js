@@ -9,7 +9,7 @@ import { el } from '../www/lang/el.js';
 const LANGS = { el };
 test('nothing is left untranslated', () => {
   const texts = new Set(Object.values(PEOPLE).flatMap(({ item, ...p }) => Object.values(p).flat()));
-  for (const f of ['app', 'house', 'scenes', 'fx']) {
+  for (const f of ['app', 'climb', 'scenes', 'fx']) {
     const s = readFileSync(new URL(`../www/${f}.js`, import.meta.url), 'utf8');
     for (const [, x] of s.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) texts.add(x);
     for (const [, x] of s.matchAll(/title: '([^']+)'/g)) texts.add(x);

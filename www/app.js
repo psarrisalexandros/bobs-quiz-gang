@@ -1,7 +1,7 @@
 import { Game, CHARACTERS, LIMIT, PROTOCOL } from './engine.js';
 import { ART, ITEMS, PEOPLE, itemOf, portrait } from './characters.js';
 import { breakScene, finalScene } from './scenes.js';
-import { buildHouse, updateHouse } from './house.js';
+import { buildClimb, updateClimb } from './climb.js';
 import { NAMES, lang, secs, setLang, t } from './i18n.js';
 import { clearFx, fxKey, hitFx, orderOf } from './fx.js';
 import { Client } from './client.js';
@@ -291,12 +291,12 @@ function talk(s) {
   return { id: w.id, text: t(lines[(n >> 1) % lines.length]) };
 }
 
-/* the house stands there from the first question to the last, and only its climbers move */
+/* the climb stays there from the first question to the last, and only its climbers move */
 function house(s) {
   const box = $('house'), on = s && ['question', 'reveal'].includes(s.phase);
   if (!on) return box.replaceChildren();
-  let h = box.firstChild; if (h?.dataset.who !== s.players.map(p => p.id + p.char).join()) { h = buildHouse(s); box.replaceChildren(h); }
-  updateHouse(h, s, s.phase === 'reveal' ? talk(s) : null);
+  let h = box.firstChild; if (h?.dataset.who !== s.players.map(p => p.id + p.char).join()) { h = buildClimb(s); box.replaceChildren(h); }
+  updateClimb(h, s, s.phase === 'reveal' ? talk(s) : null);
 }
 
 /* breaks and the final play by themselves: they are built once and left alone while the rest is redrawn */
