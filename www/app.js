@@ -1,11 +1,11 @@
-import { Game, CHARACTERS, LIMIT, PROTOCOL, VOTE } from './engine.js';
+import { Game, CHARACTERS, CHOOSE, LIMIT, PICKS, PROTOCOL } from './engine.js';
 import { ART, ITEMS, PEOPLE, itemOf, portrait } from './characters.js';
-import { breakScene, finalScene } from './scenes.js';
+import { finalScene } from './scenes.js';
 import { buildClimb, updateClimb } from './climb.js';
 import { NAMES, lang, secs, setLang, t } from './i18n.js';
 import { clearFx, fxKey, hitFx, orderOf } from './fx.js';
 import { Client } from './client.js';
-import { choices, deal, keyOf, pick } from './questions.js';
+import { TOPICS, deal, keyOf } from './questions.js';
 import { iconOf } from './icons.js';
 
 const $ = id => document.getElementById(id), main = $('main');
@@ -84,7 +84,7 @@ const asked = q => { const k = keyOf(q); store.set('seen', [...played().filter(x
 async function host(saved = null) {
   leave(false); byHand = false;
   const opts = {
-    questions: () => deal(played()), choices, pick: (list, n, category) => pick(list, n, category, played()), asked, log,
+    topics: TOPICS, questions: chosen => deal(played(), chosen), asked, log,
     send: (c, m) => { const x = JSON.stringify(m); if (c === 0) { const s = localLine; queueMicrotask(() => s?.onmessage?.(x)); } else Lan.send({ conn: c, text: x }); },
     save: s => store.set('host', s.phase === 'final' ? null : { at: Date.now(), port: hostInfo?.port ?? 47800, game: s })
   };
@@ -298,7 +298,7 @@ function house(s) {
   updateClimb(h, s, s.phase === 'reveal' ? talk(s) : null);
 }
 
-/* breaks and the final play by themselves: they are built once and left alone while the rest is redrawn */
+/* the final plays by itself: it is built once and left alone while the rest is redrawn */
 let sceneKey = null;
 function scene(key, make) {
   if (key === sceneKey) return;
@@ -314,7 +314,7 @@ function draw(s) {
   if (s.phase !== 'question') { clearFx(); }
   const place = `${s.round}/${s.phase}/${s.qn}`; if (place !== shownKey) { shownKey = place; scrollTo(0, 0); }
   const ranked = [...s.players].sort((a, b) => b.score - a.score || a.id - b.id), above = []; let parts = above;
-  scene(s.phase === 'break' ? place : s.phase === 'final' ? place : null, () => s.phase === 'break' ? breakScene(s) : finalScene(s, ranked, s.me.id));
+  scene(s.phase === 'final' ? place : null, () => finalScene(s, ranked, s.me.id));
   if (s.phase === 'lobby') {
     parts.push(el('h1', '', t('Gathering at Bob’s')));
     if (game) {
@@ -343,28 +343,27 @@ function draw(s) {
       parts.push(el('div', 'list', '', ranked.map(p => playerRow(p, s))));
       if (s.qn + 1 < s.total && s.players.length > 1) parts.push(el('p', 'dim center', throwLine(s)));
     }
-  } else if (s.vote) {
-    const v = s.vote, mine = v.by[s.me.id], won = v.won != null, bar = el('div', 'bar', '', [el('i')]);
+  } else if (s.choose) {
+    const { on, by, set } = s.choose, mine = by[s.me.id] ?? [], bar = el('div', 'bar', '', [el('i')]);
     /* the clock runs by itself, from where the host's clock is */
-    if (won) bar.style.visibility = 'hidden'; else bar.firstChild.style.animation = `run ${VOTE}ms linear ${-s.elapsed}ms both`;
-    parts.push(el('div', 'head dim', '', [el('span', '', `${s.qn + 2}/${s.total}`)]), bar, el('h1', '', won ? v.on[v.won].name + '!' : v.last ? t('Vote for the last question') : t('What is the next question about?')));
-    parts.push(el('div', 'vote', '', v.on.map((c, i) => {
-      const b = btn('', won ? i === v.won ? 'won' : 'lost' : i === mine ? 'mine' : '', () => me?.vote(i)), who = el('span', 'voters');
-      b.innerHTML = iconOf(c.key); b.append(el('b', '', c.name), who); who.innerHTML = s.players.filter(p => v.by[p.id] === i).map(p => portrait(p.char, won && i === v.won ? 'happy' : 'idle')).join('');
-      b.disabled = won || mine != null; return b;
-    })));
-    const tie = won && s.players.find(p => p.id === v.tie);
-    parts.push(el('p', 'dim center', tie ? t('It was a draw, so the player with the fewest points decided: {name}.', { name: tie.name }) : won || mine == null ? ' ' : t('Waiting for: {names}', { names: s.players.filter(p => p.on && v.by[p.id] == null).map(p => p.name).join(', ') || '…' })));
+    if (set) bar.style.visibility = 'hidden'; else bar.firstChild.style.animation = `run ${CHOOSE}ms linear ${-s.elapsed}ms both`;
+    parts.push(bar, el('h1', '', set ? t('We play with these!') : t('Pick up to {n} categories', { n: PICKS })));
+    parts.push(el('div', 'topics', '', on.map((c, i) => {
+      const has = mine.includes(i), b = btn('', set ? set.includes(i) ? 'won' : 'lost' : has ? 'mine' : '', () => me?.pick(i, !has)), who = el('span', 'voters');
+      b.innerHTML = iconOf(c.key); b.append(el('b', '', c.name), who);
+      const fans = s.players.filter(p => by[p.id]?.includes(i)); who.innerHTML = fans.map(p => portrait(p.char, 'happy')).join(''); if (fans.length > 2) who.classList.add('many');
+      b.setAttribute('aria-pressed', has); b.disabled = !!set || s.me.ready || (!has && mine.length >= PICKS); return b;
+    })), el('p', 'dim center', t('The questions of the whole game come mixed from whatever you all pick.')));
   } else if (s.phase === 'final') {
     parts.push(el('div', 'list', '', ranked.map(p => playerRow(p, s))));
     parts.push(el('p', 'dim', t('Right answers and returns:') + ' ' + ranked.map(p => `${p.name} ${p.right}/${s.total}, ${p.returns}`).join(' · ')));
     if (game) parts.push(btn(t('Once more from the start'), 'main', () => game?.start()));
   }
-  if (s.phase === 'reveal' || s.phase === 'break') {
-    const on = s.players.filter(p => p.on), b = btn(s.me.ready ? t('Waiting for: {names}', { names: on.filter(p => !p.ready).map(p => p.name).join(', ') || '…' }) : t('Next'), 'main', () => me?.ready());
-    b.id = 'go'; b.disabled = s.me.ready; parts.push(b);
+  if (s.phase === 'reveal' || (s.choose && !s.choose.set)) {
+    const on = s.players.filter(p => p.on), b = btn(s.me.ready ? t('Waiting for: {names}', { names: on.filter(p => !p.ready).map(p => p.name).join(', ') || '…' }) : s.choose ? t('Ready') : t('Next'), 'main', () => me?.ready());
+    b.id = 'go'; b.disabled = s.me.ready || (s.choose && !s.choose.by[s.me.id]?.length); parts.push(b);
   }
-  if (game && ['vote', 'question', 'reveal', 'break'].includes(s.phase)) parts.push(btn(t('Pause'), 'small', () => { byHand = true; game.pause(); }));
+  if (game && ['choose', 'question', 'reveal'].includes(s.phase)) parts.push(btn(t('Pause'), 'small', () => { byHand = true; game.pause(); }));
   if (s.phase === 'lobby' || s.phase === 'final') parts.push(btn(t('Leave'), 'small', exit));
   main.replaceChildren(...above); house(s); $('rows').replaceChildren(...(parts === above ? [] : parts));
   const hits = s.phase === 'question' ? (s.players.find(p => p.id === s.me.id)?.hitBy ?? []).map(id => s.players.find(p => p.id === id)).filter(Boolean) : [];

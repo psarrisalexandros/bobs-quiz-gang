@@ -99,7 +99,7 @@ export const portrait = (who, mood = 'idle') => {
   const [a, b] = BODY[who] ?? BODY.bob, shirt = WEAR[who] ? '' : `<path d="M41 78l9 10 9-10v24H41z" fill="${b}" stroke-width="2.600"/>`;
   return G('-6 -22 112 124', mood, `${who === 'john' ? LIFT : ''}<path d="M14 106c0-22 14-30 36-30s36 8 36 30z" fill="${a}" stroke-width="3.500"/>${shirt}${WEAR[who]?.bust ?? ''}${(FACES[who] ?? FACES.bob)(mood)}${who === 'john' ? `<g class="heave">${SOFA}</g>${c(21, 15, 7, TAN)}${c(79, 15, 7, TAN)}` : ''}${REACH[who]?.() ?? ''}`);
 };
-/* the whole person, for the street, the breaks and the final */
+/* the whole person, for the street and the final */
 export const person = (who, mood = 'idle', arms = 'down') => {
   const [a, b] = BODY[who] ?? BODY.bob, skin = who === 'zombie' ? '#8cc94f' : ['john', 'max', 'paul', 'yannis', 'ross'].includes(who) ? TAN : SKIN, strong = who === 'john';
   const arm = { down: 'M28 92Q14 102 18 118M72 92q14 10 10 26', up: 'M28 94Q8 84 8 64M72 94q20-10 20-30', front: 'M30 94L-4 90M36 102L0 104' }[arms];

@@ -26,17 +26,19 @@ window.__lan = {
   send: async ({ conn, text }) => {
     const p = people.find(x => x.id === conn), s = JSON.parse(text), key = `${s.round}/${s.qn}`;
     if (!p?.on || s.t !== 'state' || s.paused) return;
-    if (s.phase === 'vote') {
-      const show = `${s.round}/${s.qn}/vote`; if (p.show === show) return; p.show = show;
-      setTimeout(() => open && p.on && emit('message', p.id, { t: 'vote', round: s.round, qn: s.qn, pick: Math.floor(Math.random() * s.vote.on.length) }), 1200 + Math.random() * 3000);
+    if (s.phase === 'choose') {
+      const show = `${s.round}/choose`; if (p.show === show) return; p.show = show;
+      const say = m => open && p.on && emit('message', p.id, { round: s.round, ...m }), mine = s.choose.on.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, p.id === 1 ? 2 : 1);
+      mine.forEach((topic, i) => setTimeout(say, 1500 + p.id * 700 + i * 1300, { t: 'pick', topic, on: true }));
+      setTimeout(say, 5500 + p.id * 500, { t: 'ready', qn: s.qn, phase: 'choose' });
       return;
     }
     /* between questions they throw, mostly at the real player, and then say they are ready */
-    if (s.phase === 'reveal' || s.phase === 'break') {
+    if (s.phase === 'reveal') {
       const show = `${s.round}/${s.qn}/${s.phase}`; if (p.show === show) return; p.show = show;
       const say = m => open && p.on && emit('message', p.id, { round: s.round, qn: s.qn, ...m });
       const human = s.players[0].id, others = s.players.filter(x => x.id !== s.me.id && x.id !== human), first = (s.qn === 0 && p.id === 2) || (s.qn === 1 && p.id !== 2);
-      if (s.phase === 'reveal' && (first || Math.random() < 0.4)) setTimeout(say, first ? 400 + p.id * 250 : 1200 + Math.random() * 2500, { t: 'throw', to: first || Math.random() < 0.6 ? human : others[Math.floor(Math.random() * others.length)].id });
+      if ((first || Math.random() < 0.4)) setTimeout(say, first ? 400 + p.id * 250 : 1200 + Math.random() * 2500, { t: 'throw', to: first || Math.random() < 0.6 ? human : others[Math.floor(Math.random() * others.length)].id });
       setTimeout(say, 4200 + Math.random() * 1500, { t: 'ready', phase: s.phase });
       return;
     }

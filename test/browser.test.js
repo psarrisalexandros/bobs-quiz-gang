@@ -71,11 +71,11 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   };
   const all = () => [[host, 'Αλέξανδρος'], [maria, 'Μαρία'], [nikos, 'Νίκος'], [eleni, 'Ελένη']];
   const question = async n => { await until(async () => { for (const [p] of all()) { const s = await state(p); if (!(s?.live && s.phase === 'question' && s.qn === n && !s.paused)) return false; } return true; }, 'question ' + n, 60000); QUESTIONS = await G(() => window.__quiz.game.questions); };
-  /* a vote is on: everybody who is there taps the second card */
-  const voter = setInterval(() => { for (const [p] of all()) p.evaluate(() => { const b = document.querySelectorAll('.vote button')[1]; if (b && !b.disabled) { window.__votes = (window.__votes ?? 0) + 1; b.click(); } }).catch(() => {}); }, 400); t.after(() => clearInterval(voter));
+  /* the categories: the host and Maria take Science, the others Cars, and all say they are ready */
+  const picks = async () => { for (const [p, name] of all()) { const n = ['Αλέξανδρος', 'Μαρία'].includes(name) ? 2 : 3; await p.locator('.topics button').nth(n).evaluate(b => b.click()); await until(async () => (await state(p)).choose?.by[(await state(p)).me.id]?.includes(n), name + ' picks'); if (p !== all().at(-1)[0]) await p.locator('#go').click(); } await shot(maria, '2-choose'); await eleni.locator('#go').click(); };
   await host.click('text=Ξεκινάμε');
 
-  await until(() => maria.$('.vote'), 'the first vote'); await shot(maria, '2-vote'); await question(0); assert.equal((await state(maria)).q.text, QUESTIONS[0].text.el); assert.equal((await state(eleni)).q.text, QUESTIONS[0].text.en, 'the same question in the language of each phone'); await shot(maria, '3-question');
+  await until(async () => (await Promise.all(all().map(([p]) => p.$('.topics')))).every(Boolean), 'the categories'); await picks(); await question(0); assert.deepEqual([...new Set(QUESTIONS.map(q => q.category.en))].sort(), ['Cars', 'Science']); assert.equal((await state(maria)).q.text, QUESTIONS[0].text.el); assert.equal((await state(eleni)).q.text, QUESTIONS[0].text.en, 'the same question in the language of each phone'); await shot(maria, '3-question');
   for (const [p, n] of all()) await give(p, n, p !== eleni);
   await until(async () => (await state(maria)).phase === 'reveal', 'reveal'); await shot(maria, '4-reveal');
   /* a throw from a guest's browser at the app on another phone */
@@ -115,5 +115,5 @@ test('a whole evening: cut lines, dead Wi-Fi, closed apps, host away, and the sc
   await until(async () => (await state(maria)).phase === 'final', 'the end'); await shot(host, '7-final');
   const right = Object.fromEntries((await state(maria)).players.map(p => [p.name, p.right]));
   console.log('right answers counted', JSON.stringify(right), 'given', JSON.stringify(owed));
-  assert.ok(await maria.evaluate(() => window.__votes) >= 2, 'real votes'); assert.deepEqual(right, owed); assert.deepEqual(errors, []);
+  assert.deepEqual(right, owed); assert.deepEqual(errors, []);
 });

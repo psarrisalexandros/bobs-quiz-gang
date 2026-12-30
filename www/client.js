@@ -97,7 +97,7 @@ export class Client {
 
   /* none of these is kept for later: if the line is down at that moment, the game simply goes on */
   throwAt(to) { const s = this.state; if (s && this.welcomed) this.raw({ t: 'throw', round: s.round, qn: s.qn, to }); }
-  vote(pick) { const s = this.state; if (s && this.welcomed) this.raw({ t: 'vote', round: s.round, qn: s.qn, pick }); }
+  pick(topic, on) { const s = this.state; if (s && this.welcomed) this.raw({ t: 'pick', round: s.round, topic, on }); }
   ready() { const s = this.state; if (s && this.welcomed) this.raw({ t: 'ready', round: s.round, qn: s.qn, phase: s.phase }); }
 
   /* the answer to the question on the screen, if the host has not confirmed it yet */

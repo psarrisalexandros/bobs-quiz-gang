@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, QUESTIONS, choices, deal, keyOf, pick, shuffled } from '../www/questions.js';
+import { LEVELS, QUESTIONS, TOPICS, deal, keyOf, shuffled } from '../www/questions.js';
 
 test('every question is complete and has a source', () => {
   assert.equal(new Set(QUESTIONS.map(keyOf)).size, QUESTIONS.length, 'no question twice');
@@ -22,13 +22,13 @@ test('a game goes from easy to hard, mixes the categories, and nothing comes bac
     }
   }
 });
-test('the vote offers four categories, and brings a question that is as hard, new to the game and played the longest ago', () => {
-  for (let run = 0; run < 300; run++) for (const n of [0, 3, 6, 9]) {
-    const list = JSON.parse(JSON.stringify(deal())), on = choices(list, n), names = on.map(c => c.en);     /* a game that was put away and opened again has copies */
-    assert.equal(new Set(names).size, 4); for (const near of [list[n - 1], list[n + 1]]) assert.ok(!near || !names.includes(near.category.en));
-    const c = on[run % 4], same = QUESTIONS.filter(q => q.category === c && q.difficulty === list[n].difficulty), old = same[run % same.length], seen = same.filter(q => q !== old).map(keyOf);
-    const q = pick(list, n, c, seen); assert.equal(q.category.en, c.en); assert.equal(q.difficulty, list[n].difficulty);
-    if (list[n].category.en === c.en) assert.equal(q, list[n]);
-    else { assert.ok(!list.some(x => keyOf(x) === keyOf(q))); if (!list.some(x => keyOf(x) === keyOf(old))) assert.equal(keyOf(q), keyOf(old)); }
+test('a game asks only what was chosen, all of it, mixed, and evenly', () => {
+  for (let run = 0; run < 400; run++) for (let n = 1; n <= 8; n++) {
+    const chosen = [...TOPICS].sort(() => Math.random() - .5).slice(0, n).map((topic, i) => ({ topic, votes: i ? 1 : 2 })), d = deal([], chosen), names = d.map(q => q.category.en), times = chosen.map(c => names.filter(x => x === c.topic.en).length);
+    assert.equal(names.length, 10); assert.equal(times.reduce((a, b) => a + b), 10); assert.ok(Math.max(...times) - Math.min(...times) <= 1); assert.equal(times[0], Math.max(...times), 'what is left over goes to the favourite');
+    assert.deepEqual(d.map(q => q.difficulty), LEVELS); assert.equal(new Set(d.map(keyOf)).size, 10); if (n > 1) assert.ok(names.every((x, i) => x !== names[i - 1]), names.join());
   }
+});
+test('one category alone, game after game: nothing comes back before all of it has been played', () => {
+  for (const topic of TOPICS) { let seen = []; const games = QUESTIONS.filter(q => q.category === topic).length / 10; for (let g = 0; g < games; g++) { const keys = deal(seen, [{ topic, votes: 1 }]).map(keyOf); assert.ok(!keys.some(k => seen.includes(k))); seen.push(...keys); } }
 });

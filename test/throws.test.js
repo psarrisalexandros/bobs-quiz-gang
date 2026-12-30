@@ -23,7 +23,7 @@ test('throws stay until they are removed, and the answers go on working', { skip
     await p.waitForFunction(() => window.__quiz.game?.players.length === 4);
     await p.evaluate(who => {
       const g = window.__quiz.game, spare = ['maria', 'niko', 'john', 'sofia', 'eleni', 'tania', 'max'].filter(c => !who.includes(c)); g.players.forEach((x, i) => { x.char = i && who[i - 1] || spare.pop(); });
-      g.start(); g.nextQuestion(); g.aims = { [g.players[0].id]: g.players.slice(1, 1 + who.length).map(x => x.id) }; g.nextQuestion(); g.tick = () => {};
+      g.start(); g.settle(); g.nextQuestion(); g.aims = { [g.players[0].id]: g.players.slice(1, 1 + who.length).map(x => x.id) }; g.nextQuestion(); g.tick = () => {};
     }, who);
     p.left = () => p.evaluate(async () => (await import('./fx.js')).fxLeft());
     p.choice = () => p.evaluate(() => window.__quiz.game.answers[window.__quiz.game.players[0].id]?.choice ?? null);

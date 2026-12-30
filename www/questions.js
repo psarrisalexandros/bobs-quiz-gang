@@ -462,27 +462,26 @@ export function shuffled(q, rnd = Math.random) {
   const order = mixed([0, 1, 2, 3], rnd), options = Object.fromEntries(Object.entries(q.options).map(([l, o]) => [l, order.map(i => o[i])]));
   return { ...q, options, correct: order.indexOf(q.correct) };
 }
-/* one game: from easy to hard, every category at least once if possible, never the same one twice in a row, and first whatever has been played least recently.
-   seen: the keys of the questions played before, oldest first */
-export function deal(seen = [], rnd = Math.random) {
-  const out = [], used = {}, age = new Map(seen.map((k, i) => [k, i + 1]));
-  for (const level of LEVELS) {
-    const last = out.at(-1)?.category, cost = q => (age.get(keyOf(q)) ?? 0) * 100 + (used[q.category.en] ?? 0) * 10 + (q.category === last ? 5 : 0);
-    const q = mixed(QUESTIONS.filter(x => x.difficulty === level && !out.includes(x)), rnd).sort((a, b) => cost(a) - cost(b))[0];
-    out.push(q); used[q.category.en] = (used[q.category.en] ?? 0) + 1;
-  }
-  return out.map(q => shuffled(q, rnd));
-}
-
-/* the vote for question n: four categories, without the ones right before and after it, and first those that have been heard the least in this game */
-export function choices(list, n, rnd = Math.random) {
-  const near = [list[n - 1], list[n + 1]].map(q => q?.category.en), times = c => list.filter((q, i) => i !== n && q.category.en === c.en).length;
-  return mixed(Object.values(C).filter(c => !near.includes(c.en)), rnd).sort((a, b) => times(a) - times(b)).slice(0, 4);
-}
-/* what the gang voted for: as hard as the question that was there, and again whatever has been played least recently */
-export function pick(list, n, category, seen = [], rnd = Math.random) {
-  if (list[n].category.en === category.en) return list[n];
-  const taken = list.map(keyOf), age = new Map(seen.map((k, i) => [k, i + 1]));
-  const q = mixed(QUESTIONS.filter(x => x.category.en === category.en && x.difficulty === list[n].difficulty && !taken.includes(keyOf(x))), rnd).sort((a, b) => (age.get(keyOf(a)) ?? 0) - (age.get(keyOf(b)) ?? 0))[0];
-  return q && shuffled(q, rnd);
+export const TOPICS = Object.values(C);
+/* one game: from easy to hard, all of it from the chosen categories and mixed, and first whatever has been played least recently.
+   Each category gets the same number of questions; what is left over goes to the ones that more players picked.
+   seen: the keys of the questions played before, oldest first; chosen: [{ topic, votes }, ...], nothing = every category */
+export function deal(seen = [], chosen = [], rnd = Math.random) {
+  const topics = mixed(chosen.length ? chosen : TOPICS.map(topic => ({ topic, votes: 0 })), rnd).sort((a, b) => b.votes - a.votes);
+  const age = new Map(seen.map((k, i) => [k, i + 1])), old = new Map(QUESTIONS.map(q => [q, age.get(keyOf(q)) ?? 0])), len = LEVELS.length;
+  /* one way of dealing. Never the same category twice in a row, unless there is no other: the one with the most questions to go comes first when it would be stuck at the end */
+  const once = () => {
+    const left = topics.map((x, i) => ({ en: x.topic.en, n: Math.floor(len / topics.length) + (i < len % topics.length ? 1 : 0) })), out = [];
+    for (const level of LEVELS) {
+      const last = out.at(-1)?.category.en, open = left.filter(x => x.n && x.en !== last), can = open.length ? open : left.filter(x => x.n);
+      const now = can.find(x => x.n * 2 > len - out.length) ?? can[Math.floor(rnd() * can.length)]; now.n--;
+      const fit = QUESTIONS.filter(q => q.category.en === now.en && q.difficulty === level && !out.includes(q)), first = Math.min(...fit.map(q => old.get(q))), same = fit.filter(q => old.get(q) === first);
+      out.push(same[Math.floor(rnd() * same.length)]);
+    }
+    return out;
+  };
+  /* of forty ways, the one that brings back the least */
+  const again = d => d.reduce((a, q) => a + (old.get(q) ? len * len + old.get(q) : 0), 0);
+  let best = once(); for (let i = 1; i < 40 && again(best); i++) { const d = once(); if (again(d) < again(best)) best = d; }
+  return best.map(q => shuffled(q, rnd));
 }

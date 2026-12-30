@@ -117,15 +117,6 @@ export const el = {
   'All clean!': 'Καθάρισε!',
   'Push!': 'Σπρώξε!',
   'WOOF!': 'ΓΑΒ!',
-  'Meanwhile, in Bob’s yard': 'Εν τω μεταξύ, στην αυλή του Μπομπ',
-  'Meanwhile, by the fence': 'Εν τω μεταξύ, στον φράχτη',
-  'Meanwhile, above the road': 'Εν τω μεταξύ, πάνω από τον δρόμο',
-  'Zombie: Mmm… braaains…': 'Ζόμπι: Μμμ… μυαλάααα…',
-  'John: Did somebody want music?': 'Τζον: Ήθελε κάποιος μουσική;',
-  'Zombie: Mmm… doggy…': 'Ζόμπι: Μμμ… σκυλάκι…',
-  'Tom: She weighs three kilos. All of it temper.': 'Τομ: Τρία κιλά είναι. Όλα νεύρα.',
-  'Zombie: Mmm… pretty lights…': 'Ζόμπι: Μμμ… φωτάκια…',
-  'Irene: They returned him. They had a receipt.': 'Αϊρίν: Τον επέστρεψαν. Είχαν και απόδειξη.',
   'The Golden Snail': 'Το Χρυσό Σαλιγκάρι',
   'Average time {s}. The snail asked if everything is all right.': 'Μέσος χρόνος {s}. Το σαλιγκάρι ρώτησε αν όλα είναι καλά.',
   'The Itchy Finger': 'Το Γρήγορο Κουμπί',
@@ -200,7 +191,8 @@ export const el = {
   'Waiting for: {names}': 'Περιμένουμε: {names}',
   'Next': 'Πάμε παρακάτω',
   ' and ': ' και ',
-  'Vote for the last question': 'Ψηφίστε για την τελευταία ερώτηση',
-  'What is the next question about?': 'Τι θέμα θα έχει η επόμενη ερώτηση;',
-  'It was a draw, so the player with the fewest points decided: {name}.': 'Ισοπαλία! Αποφασίζει όποιος έχει τους λιγότερους πόντους: {name}.'
+  'Pick up to {n} categories': 'Διάλεξε έως {n} κατηγορίες',
+  'We play with these!': 'Παίζουμε με αυτές!',
+  'The questions of the whole game come mixed from whatever you all pick.': 'Όλες οι ερωτήσεις θα έρχονται ανάμεικτες από όσα διαλέξετε όλοι.',
+  'Ready': 'Πάμε!'
 };

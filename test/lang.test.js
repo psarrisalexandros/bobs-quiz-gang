@@ -12,8 +12,6 @@ test('nothing is left untranslated', () => {
   for (const f of ['app', 'climb', 'scenes', 'fx']) {
     const s = readFileSync(new URL(`../www/${f}.js`, import.meta.url), 'utf8');
     for (const [, x] of s.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) texts.add(x);
-    for (const [, x] of s.matchAll(/title: '([^']+)'/g)) texts.add(x);
-    for (const [, x] of s.matchAll(/says: \[([^\]]+)\]/g)) for (const [, y] of x.matchAll(/'([^']+)'/g)) texts.add(y);
     if (f === 'fx') for (const [, x] of s.match(/const HINT = \{(.*?)\};/s)[1].matchAll(/: '([^']+)'/g)) texts.add(x);
     assert.doesNotMatch(s, /[Α-Ωα-ω]/, f + '.js holds only English');
   }

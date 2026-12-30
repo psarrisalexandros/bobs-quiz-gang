@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, pointsFor, LIMIT, PROTOCOL, THROWS, CHARACTERS } from '../www/engine.js';
+import { CHOOSE, Game, pointsFor, LIMIT, PROTOCOL, THROWS, CHARACTERS } from '../www/engine.js';
 import { Client } from '../www/client.js';
 
 const Q = n => Array.from({ length: n }, (_, i) => ({ text: 'q' + i, options: ['a', 'b', 'c', 'd'], correct: i % 4, category: 'c', difficulty: 1 + i % 3, source: 's' }));
@@ -121,12 +121,6 @@ test('everybody ready: no waiting; one missing: the clock decides', () => {
   assert.deepEqual(w.g.ready, []);
 });
 
-test('a break after every third question, never right before the last one, and it survives a restart', () => {
-  const w = setup(7); w.hello(1, 'a'); w.g.start(); const seen = [];
-  for (let i = 0; i < 400 && w.g.phase !== 'final'; i++) { if (w.g.phase === 'question') all(w, [1]); if (w.g.phase === 'break' && seen.at(-1) !== w.g.qn) { seen.push(w.g.qn); assert.equal(w.last(1).players[0].given, w.g.qn + 1); const r = Game.restore(JSON.parse(w.saved), w.opts); assert.equal(r.paused, true); assert.equal(r.phase, 'break'); } w.run(1000, [1]); }
-  assert.deepEqual(seen, [2]); assert.equal(w.g.phase, 'final');
-});
-
 test('each phone gets the question in its own language, and the same answer counts', () => {
   const w = setup(1); w.g.deal = () => [{ ...Q(1)[0], text: { el: 'ερώτηση', en: 'question' }, options: { el: ['α', 'β', 'γ', 'δ'], en: ['a', 'b', 'c', 'd'] }, category: { el: 'κ', en: 'c' } }];
   ['el', 'en', undefined].forEach((lang, i) => w.g.message(i + 1, { t: 'hello', v: PROTOCOL, secret: S('abc'[i]), name: 'x' + i, lang })); w.g.start();
@@ -195,27 +189,26 @@ test('30 games with random disconnections: nobody loses a point', async () => {
   assert.equal(globalThis.lostTotal, 0);
 });
 
-/* the vote: cat(n) is a category, and whatever wins becomes the question */
-const voting = n => { const w = setup(n); w.asked = []; Object.assign(w.opts, { choices: () => ['A', 'B', 'C', 'D'], pick: (l, i, c) => ({ ...l[i], category: c }), asked: q => w.asked.push(q.category) }); w.g = new Game({ gid: 'g1', ...w.opts }); return w; };
-const vote = (w, c, pick) => w.g.message(c, { t: 'vote', round: w.g.round, qn: w.g.qn, pick });
-test('the gang votes before the first question and after every three, and the winner is asked', () => {
-  const w = voting(10); w.hello(1, 'a'); w.hello(2, 'b'); w.hello(3, 'c'); w.g.start(); const at = [];
-  for (let i = 0; i < 2000 && w.g.phase !== 'final'; i++) {
-    if (w.g.phase === 'vote' && w.g.vote.won == null) { at.push(w.g.qn + 1); assert.equal(w.last(1).q, null); assert.equal(w.last(1).vote.last, w.g.qn === 8); vote(w, 1, 2); vote(w, 1, 0); vote(w, 2, 1); vote(w, 3, 2); assert.deepEqual(w.last(1).vote.by, { 1: 2, 2: 1, 3: 2 }, 'one vote each'); }
-    if (w.g.phase === 'question') for (const c of [1, 2, 3]) w.g.message(c, { t: 'answer', round: 1, qn: w.g.qn, choice: 0, ms: 100 });
-    w.run(250, [1, 2, 3]);
-  }
-  assert.deepEqual(at, [0, 3, 6, 9]); assert.deepEqual(w.asked, ['C', 'c', 'c', 'C', 'c', 'c', 'C', 'c', 'c', 'C']);
+/* the categories are picked once, before the first question */
+const choosing = () => { const w = setup(); w.dealt = []; Object.assign(w.opts, { topics: ['A', 'B', 'C', 'D', 'E'], questions: c => { w.dealt.push(c); return Q(4); } }); w.g = new Game({ gid: 'g1', ...w.opts }); return w; };
+const pick = (w, c, topic, on = true) => w.g.message(c, { t: 'pick', round: w.g.round, topic, on }), done = (w, c) => w.g.message(c, { t: 'ready', round: w.g.round, qn: w.g.qn, phase: 'choose' });
+test('categories are picked once at the start, up to three each, and the game is dealt from all of them', () => {
+  const w = choosing(); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); const last = () => w.last(1).choose;
+  assert.equal(w.g.phase, 'choose'); assert.equal(w.last(1).q, null); done(w, 1); assert.deepEqual(w.g.ready, [], 'nobody is ready without a category');
+  for (const i of [0, 1, 2, 3]) pick(w, 1, i); assert.deepEqual(last().by[1], [0, 1, 2], 'three at most'); pick(w, 1, 1, false); pick(w, 1, 0); assert.deepEqual(last().by[1].sort(), [0, 2]);
+  pick(w, 2, 2); done(w, 1); pick(w, 1, 4); assert.ok(!last().by[1].includes(4), 'no changes after that'); w.run(1000, [1, 2]); assert.equal(last().set, null, 'waits for the other');
+  done(w, 2); w.run(250, [1, 2]); assert.deepEqual(last().set, [0, 2]); assert.deepEqual(w.dealt, [[{ topic: 'A', votes: 1 }, { topic: 'C', votes: 2 }]]);
+  const phases = new Set(); w.run(3000, [1, 2]); for (let i = 0; i < 300 && w.g.phase !== 'final'; i++) { phases.add(w.g.phase); if (w.g.phase === 'question') all(w, [1, 2]); w.run(500, [1, 2]); }
+  assert.deepEqual([...phases].sort(), ['question', 'reveal'], 'nothing else between the questions'); assert.equal(w.g.phase, 'final'); assert.equal(w.dealt.length, 1);
+  w.g.start(); assert.equal(w.g.phase, 'choose'); assert.deepEqual(last().by, {}, 'a new game asks again');
 });
-test('a draw is decided by whoever has the fewest points, silence by luck, and nobody waits for the absent', () => {
-  let w = voting(4); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); w.g.players[0].score = 500; vote(w, 1, 0); vote(w, 2, 3); w.run(250, [1, 2]);
-  assert.equal(w.g.vote.won, 3); assert.equal(w.last(1).vote.tie, 2); w.run(3000, [1, 2]); assert.equal(w.g.phase, 'question'); assert.equal(w.last(1).q.category, 'D'); assert.equal(w.last(1).vote, null);
-  w = voting(4); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); w.run(9750, [1, 2]); assert.equal(w.g.vote.won, null); w.run(500, [1, 2]); assert.ok(w.g.vote.won >= 0);
-  w = voting(4); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); w.g.disconnect(2); vote(w, 1, 1); w.run(250, [1]); assert.equal(w.g.vote.won, 1); assert.equal(w.last(1).vote.tie, null);
+test('time runs out, nobody picks, somebody leaves: the game goes on', () => {
+  let w = choosing(); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); w.run(CHOOSE - 250, [1, 2]); assert.equal(w.g.picks.set, null); w.run(500, [1, 2]); assert.equal(w.g.picks.set.length, 5, 'no picks, everything is in');
+  w = choosing(); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); w.g.disconnect(2); pick(w, 1, 1); done(w, 1); w.run(250, [1]); assert.deepEqual(w.g.picks.set, [1]);
 });
-test('a vote survives a pause and a closed app, and bad votes do nothing', () => {
-  const w = voting(4); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); vote(w, 1, 1);
-  for (const bad of [4, -1, '1', null, 1.5]) vote(w, 2, bad); w.g.message(2, { t: 'vote', round: 9, qn: -1, pick: 1 }); assert.deepEqual(w.g.vote.by, { 1: 1 });
-  w.g = Game.restore(JSON.parse(w.saved), w.opts); assert.equal(w.g.paused, true); w.hello(1, 'a'); w.hello(2, 'b'); assert.deepEqual(w.last(2).vote.by, { 1: 1 });
-  w.run(20000, [1, 2]); assert.equal(w.g.phase, 'vote'); w.g.resume(); vote(w, 2, 1); w.run(3000, [1, 2]); assert.equal(w.last(2).q.category, 'B');
+test('the picks survive a pause and a closed app, and bad ones do nothing', () => {
+  const w = choosing(); w.hello(1, 'a'); w.hello(2, 'b'); w.g.start(); pick(w, 1, 1); done(w, 1);
+  for (const bad of [5, -1, '1', null, 1.5]) pick(w, 2, bad); w.g.message(2, { t: 'pick', round: 9, topic: 1, on: true }); assert.deepEqual(w.g.picks.by, { 1: [1] });
+  w.g = Game.restore(JSON.parse(w.saved), w.opts); assert.equal(w.g.paused, true); w.hello(1, 'a'); w.hello(2, 'b'); assert.deepEqual(w.last(2).choose.by, { 1: [1] });
+  w.run(40000, [1, 2]); assert.equal(w.g.phase, 'choose'); w.g.resume(); pick(w, 2, 3); done(w, 1); done(w, 2); w.run(4000, [1, 2]); assert.equal(w.g.phase, 'question'); assert.deepEqual(w.dealt[0].map(x => x.topic), ['B', 'D']);
 });

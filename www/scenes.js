@@ -1,21 +1,11 @@
-/* The street in front of Bob's house: short slapstick between questions, and the party for the winner.
-   A scene is built once; its clock is the host's, so every phone shows the same moment. */
+/* The street in front of Bob's house: the party for the winner. It is built once. */
 import { O, at, ln, p, r } from './kit.js';
-import { ART, ITEMS, PEOPLE, person, portrait } from './characters.js';
-import { backdrop, building, sky, win } from './house.js';
+import { ART, PEOPLE, person, portrait } from './characters.js';
+import { backdrop, building, sky } from './house.js';
 import { secs, t } from './i18n.js';
 
 const el = (cls, html = '', kids = []) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; e.append(...kids); return e; };
 const txt = (cls, t) => { const e = document.createElement('div'); e.className = cls; e.textContent = t; return e; };
-
-/* ---- breaks ---- */
-const yard = () => ln('M36 60h66', '#c98f55', 1) + Array.from({ length: 9 }, (_, i) => p(`M${39 + i * 7} 63v-7l1.500-1.500 1.500 1.500v7z`, '#e0b27c', .7)).join('') + at(97, 62, r(-.8, -8, 1.600, 8, 0, '#8b5a3c', .6) + r(-3, -12, 6, 4.500, 1.500, '#3d7edb', .8) + ln('M-1.500-10h3', '#fff', .6));
-const house = () => yard() + building({ x: 4, w: 31, top: 31, base: 62, ridge: 17, seed: 3, chimney: .66, door: [22, 8, 14], wins: [[8, 37, 9, 9, { shutter: '#4d8f9a', open: true, pots: [[1.500, '#ff5d73'], [7.500, '#ffcf4a']] }], [23, 35.5, 7, 6, { lit: false }], [8, 51.5, 7, 6, { curtain: '#f29bc0' }]] });
-const SCENES = [
-  { cls: 'piano', title: 'Meanwhile, in Bob’s yard', cast: () => [el('z walker', person('zombie', 'idle', 'front')), el('jo', person('john', 'happy', 'up')), el('shade'), el('pi', ART.piano), el('stars3', ART.star + ART.star + ART.star)], says: ['Zombie: Mmm… braaains…', 'John: Did somebody want music?'] },
-  { cls: 'lady', title: 'Meanwhile, by the fence', cast: () => [el('z walker', person('zombie', 'idle', 'front')), el('la', ITEMS.dog), txt('bark', t('WOOF!'))], says: ['Zombie: Mmm… doggy…', 'Tom: She weighs three kilos. All of it temper.'] },
-  { cls: 'ufo', title: 'Meanwhile, above the road', cast: () => [el('beam'), el('z walker', person('zombie', 'idle', 'front')), el('uf', ITEMS.flip), txt('review', '★☆☆☆☆')], says: ['Zombie: Mmm… pretty lights…', 'Irene: They returned him. They had a receipt.'] }
-];
 
 /* small prizes from what really happened in this game. Pure: every phone reaches the same answer */
 export function awards(players) {
@@ -33,15 +23,6 @@ export function awards(players) {
   return out;
 }
 const card = a => { const e = el('award', portrait(a.p.char, a.art === 'bolt' || a.art === 'star' ? 'smug' : 'sad')), t = el('', '', [txt('gold', a.title), txt('who', a.p.name), txt('dim', a.text)]); e.append(t, el('prize', ART[a.art])); return e; };
-
-export function breakScene(s) {
-  const n = s.round + Math.floor((s.qn + 1) / 3), k = SCENES[n % SCENES.length], list = awards(s.players), a = list[n % (list.length || 1)];
-  const street = el('street ' + k.cls, backdrop(70, 8, sky(70, 62, 8) + house()), [el('bobw', portrait('bob', 'happy')), ...k.cast(), ...k.says.map((x, i) => txt('say s' + i, t(x)))]);
-  const box = el('scene', '', [txt('title', t(k.title)), street]);
-  if (a) box.append(card(a));
-  box.style.setProperty('--d', -s.elapsed + 'ms');
-  return box;
-}
 
 /* ---- the winner ---- */
 const tower = () => backdrop(100, 14, sky(100, 90, 14) + building({ x: 20, w: 60, top: 42, base: 90, ridge: 27, seed: 9, chimney: .08, door: [31, 11, 17],
