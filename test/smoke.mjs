@@ -3,6 +3,7 @@
    node smoke.mjs host <port>    the host is here, the app must come in and answer
    node smoke.mjs script-host | script-join <url>  prints what the app has to run */
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Client } from '../www/client.js';
 import { Game } from '../www/engine.js';
@@ -15,13 +16,18 @@ if (mode === 'script-join') { process.stdout.write(`window.__quiz.join(['${arg}'
 
 const open = url => { const w = new WebSocket(url), s = { send: t => { if (w.readyState !== 1) throw new Error('closed'); w.send(t); }, close: () => w.close() }; w.on('open', () => s.onopen?.()); w.on('message', d => s.onmessage?.(String(d))); w.on('close', () => s.onclose?.()); w.on('error', () => {}); return s; };
 const end = (code, text) => { console.log(text); process.exit(code); };
-setTimeout(() => end(1, 'FAILED: too slow'), 170000);
+const LIMIT = (+process.env.SMOKE_SECONDS || 170) * 1000;
+setTimeout(() => end(1, 'FAILED: too slow'), LIMIT);
+const listening = port => new Promise(ok => { const s = net.connect(port, '127.0.0.1'); s.on('connect', () => { s.destroy(); ok(true); }); s.on('error', () => ok(false)); });
 
 if (mode === 'guests') {
+  while (!await listening(+arg)) await new Promise(r => setTimeout(r, 1000));
+  console.log('the app is listening');
   let left = 2; const url = `ws://127.0.0.1:${arg}`;
   ['Άννα', 'Βασίλης'].forEach((name, i) => {
-    let given = 0, seen = -1;
+    let given = 0, seen = -1, was;
     const c = new Client({ open, urls: [url], profile: { secret: String(i).repeat(20), name }, onState: s => {
+      if (!i && s.phase !== was) console.log('phase', was = s.phase, s.qn ?? '');
       if (s.choose && !s.choose.set && !s.me.ready) { if (s.choose.by[s.me.id]?.length) c.ready(); else c.pick(1 + i, true); }
       if (s.phase === 'question' && s.qn !== seen) { seen = s.qn; setTimeout(() => { if (i && s.qn % 3 === 1) c.lost(); const q = QUESTIONS.find(x => x.text.en === s.q.text); if (c.answer(s.q.options.indexOf(q.options.en[q.correct]))) given++; }, 500); }
       if (s.phase === 'final') {

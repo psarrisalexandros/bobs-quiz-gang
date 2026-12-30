@@ -32,10 +32,21 @@ class QuizViewController: CAPBridgeViewController {
         #if DEBUG
         /* the automatic test on the simulator says what to do: simctl launch ... -quizScript "<javascript>" */
         if let script = UserDefaults.standard.string(forKey: "quizScript") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.webView?.evaluateJavaScript(script) }
+            runWhenReady(script)
         }
         #endif
     }
+    #if DEBUG
+    /* a slow simulator can need minutes to load the page */
+    private func runWhenReady(_ script: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            self.webView?.evaluateJavaScript("!!window.__quiz") { ready, _ in
+                guard ready as? Bool == true else { return self.runWhenReady(script) }
+                self.webView?.evaluateJavaScript(script) { value, error in CAPLog.print("Test script:", value ?? "-", error ?? "no error") }
+            }
+        }
+    }
+    #endif
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 }
