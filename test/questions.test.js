@@ -17,7 +17,7 @@ test('a game goes from easy to hard, mixes the categories, and nothing comes bac
     let seen = [];
     for (let g = 0; g < 20; g++) {
       const d = deal(seen), keys = d.map(keyOf); assert.deepEqual(d.map(q => q.difficulty), LEVELS); assert.equal(new Set(keys).size, 10);
-      if (g < 8) assert.ok(keys.every(k => !seen.includes(k)), 'game ' + g); else assert.ok(!keys.some(k => seen.slice(-30).includes(k)));
+      if (g < 16) assert.ok(keys.every(k => !seen.includes(k)), 'game ' + g); else assert.ok(!keys.some(k => seen.slice(-30).includes(k)));
       seen = [...seen.filter(k => !keys.includes(k)), ...keys];
     }
   }
