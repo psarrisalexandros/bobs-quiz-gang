@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Bob\'s Quiz Gang</string>
     <string name="title_activity_main">Bob\'s Quiz Gang</string>
-    <string name="package_name">com.bobsquizgang.game</string>
-    <string name="custom_url_scheme">com.bobsquizgang.game</string>
+    <string name="package_name" translatable="false">com.bobsquizgang.game</string>
+    <string name="custom_url_scheme" translatable="false">com.bobsquizgang.game</string>
 </resources>

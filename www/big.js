@@ -108,7 +108,7 @@ export const FUSES = I('0 0 170 200', down('fuB', '#e4ecf6', '#a9b9ce', '#6d7d96
   + at(134, 34, p('M0-14l15 26h-30z', '#ffcf4a', 2.8) + p('M1-6l-5 9h4l-2 7 7-10H1z', O, .6)) + [[23, 19], [147, 19], [23, 169], [147, 169]].map(([x, y]) => c(x, y, 4, '#dbe6f2', 2) + ln(`M${x - 2} ${y - 1}l4 3`, O, 1.4)).join('') + f('M16 150q8 6 6 26h-3q-5-2-5-6zM150 60q-4 16 4 24V60z', '#a8481c', .5) + g('spark3', glint(48, 190, 1.2) + glint(126, 192, 1) + glint(84, 196, 1.3)));
 export const EYES = I('0 0 60 34', '', g('eye', e(16, 17, 12, 14, '#ffe27a', 0) + e(44, 17, 12, 14, '#ffe27a', 0) + e(18, 18, 4, 11, '#0a0620', 0) + e(46, 18, 4, 11, '#0a0620', 0) + spots([[14, 11], [42, 11]], '#fff', 2.4)));
 
-/* ---- Lady, the Yorkshire terrier ---- */
+/* ---- the little dog, a Yorkshire terrier ---- */
 export const LADY = (() => { seed = 4242; const strands = (n, fn, col, w) => times(n, i => { const [x, y, dx, dy, b] = fn(i / (n - 1)); return ln(`M${q(x)} ${q(y)}q${q(b + dx * .4)} ${q(dy * .5)} ${q(dx)} ${q(dy)}`, Array.isArray(col) ? col[i % col.length] : col, w); });
   return I('0 0 250 214', down('laB', '#8f86ae', '#5f5479', '#3b3154') + ball('laH', '#ffd9a0', '#e3a35a', '#a8662c') + down('laT', '#ffcf94', '#c98a4a', '#8b5528') + down('laE', '#a8662c', '#6e3f1a') + ball('laN', '#6a5876', '#1b1433', '#0a0620') + ball('laG', '#fff3b0', '#ffc93c', '#c9851a'),
     shadow(118, 206, 84, 6)

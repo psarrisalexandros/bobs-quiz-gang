@@ -8,7 +8,7 @@ import { t } from './i18n.js';
 
 const FLY = 650, box = () => document.getElementById('fx'), body = document.body;
 let timers = [], live = null, moves = [], left = new Set(), look = { rot: 0, tilt: 0, sc: 1, blur: 0 };
-const orders = new Map();                   /* question key -> order of the buttons, once Lady has been through */
+const orders = new Map();                   /* question key -> order of the buttons, once the dog has been through */
 export const orderOf = key => orders.get(key) ?? null;
 export const fxKey = () => live;
 export const fxLeft = () => [...left];
@@ -123,7 +123,7 @@ const EFFECTS = {
   }
 };
 const FLYING = { rocket: CRACKER_BIG, sofa: SOFA_BIG, bees: BEE_BIG, dark: FUSES, bass: SPEAKER, tiny: SCOPE, flip: SAUCER, dog: LADY };
-const HINT = { flour: 'Wipe off the flour', mud: 'Wipe off the mud', rocket: 'Tap to put them out', sofa: 'Push it three times', flask: 'Pop the slimes', bees: 'Tap the bees', dark: 'Find the switch', bass: 'Tap the speakers', tiny: 'Tap the telescope three times', flip: 'Chase the saucer', planks: 'Pull off the planks', dog: 'Catch Lady' };
+const HINT = { flour: 'Wipe off the flour', mud: 'Wipe off the mud', rocket: 'Tap to put them out', sofa: 'Push it three times', flask: 'Pop the slimes', bees: 'Tap the bees', dark: 'Find the switch', bass: 'Tap the speakers', tiny: 'Tap the telescope three times', flip: 'Chase the saucer', planks: 'Pull off the planks', dog: 'Catch the dog' };
 
 /* hits: [{ char, name }]. late: the player comes back in the middle of the question, so nothing flies in again */
 export function hitFx({ key, hits, late = false }) {
