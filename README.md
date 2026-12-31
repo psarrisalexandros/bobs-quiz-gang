@@ -14,4 +14,6 @@
 - `www/app.js`, `www/index.html`: οι οθόνες
 - `www/questions.js`: 800 ερωτήσεις, καθεμία με την πηγή της, και η επιλογή τους για κάθε παιχνίδι
 - `android/.../LanCore.java`, `LanPlugin.java` και `ios/App/App/SceneDelegate.swift`: το τοπικό δίκτυο
+- `tools/icon.mjs`: το εικονίδιο και η οθόνη έναρξης, σε όλα τα μεγέθη
+- `docs/TESTFLIGHT.md`: πώς ανεβαίνει στο TestFlight
 - `npm test`: τα τεστ (το `browser.test.js` θέλει Chrome, Java και τη μεταβλητή `QUIZ_CP`)
