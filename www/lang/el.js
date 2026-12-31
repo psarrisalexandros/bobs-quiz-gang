@@ -158,6 +158,7 @@ export const el = {
   'Cancel': 'Άκυρο',
   'Not connected': 'Χωρίς σύνδεση',
   'Test: no Wi-Fi for 8 s': 'Δοκιμή: χωρίς Wi-Fi για 8″',
+  'Privacy policy': 'Πολιτική απορρήτου',
   'Test log': 'Ημερολόγιο δοκιμής',
   'Connection lost, getting you back in…': 'Χάθηκε η σύνδεση, ξαναμπαίνεις…',
   'Connection lost': 'Χάθηκε η σύνδεση',

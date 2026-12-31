@@ -211,6 +211,9 @@ function home() {
   } else if (q.get('p')) {
     parts.push(btn(t('Join the game'), 'main', need(() => join([`ws://${location.hostname}:${+q.get('p')}`], q.get('g')))));
   }
+  /* both stores want the privacy policy inside the app too; it opens in the phone's own browser */
+  const link = el('a', 'dim', t('Privacy policy')); link.href = `https://psarrisalexandros.github.io/bobs-quiz-gang/privacy.html#${lang}`; link.target = '_blank'; link.rel = 'noopener'; link.style.padding = '10px 14px';
+  parts.push(el('p', 'center', '', [link]));
   main.replaceChildren(...parts); drawGames(); drawLine();
 }
 
