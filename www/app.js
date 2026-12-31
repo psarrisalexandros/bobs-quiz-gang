@@ -7,6 +7,7 @@ import { clearFx, fxKey, hitFx, orderOf } from './fx.js';
 import { Client } from './client.js';
 import { TOPICS, deal, keyOf } from './questions.js';
 import { iconOf } from './icons.js';
+import { effect, music, sound } from './music.js';
 
 const $ = id => document.getElementById(id), main = $('main');
 const el = (tag, cls = '', text = '', kids = []) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; e.append(...kids); return e; };
@@ -144,7 +145,7 @@ function join(urls, gid, own = false) {
   Lan?.stopBrowse?.();
   dropsSeen = 0;
   me = new Client({
-    open, urls, profile, onState: s => { if (me && s.gid !== gid && gid) log('other game', s.gid); draw(s); },
+    open, urls, profile, onState: s => { if (me && s.gid !== gid && gid) log('other game', s.gid); calmly(s); },
     onStatus: (s, why) => {
       log(s, why ?? '');
       if (s === 'lost') dropsSeen++;
@@ -163,9 +164,18 @@ function join(urls, gid, own = false) {
 function leave(bye = true) {
   me?.stop(bye); me = null; waitingFor = null; veil();
   if (game) { clearInterval(game.timer); clearInterval(game.watch); game = null; Lan.unhost(); }
-  clearFx(); scene(null); house(null); $('rows').replaceChildren();
+  music(null); clearFx(); scene(null); house(null); $('rows').replaceChildren();
   if (bye) { store.set('last', null); }
 }
+/* the music comes from the host's phone alone; the others in the room hear it from there */
+function tune(s) {
+  if (!game || s.paused) return music(null);
+  if (s.phase === 'question') return music('tiptoe', { key: `${s.gid}/${s.round}/${s.qn}`, variant: s.qn, start: performance.now() - me.elapsed() });
+  music({ reveal: 'porch', final: 'party' }[s.phase] ?? 'yard');
+}
+const soundOn = () => store.get('sound') ?? true;
+sound(soundOn());
+const soundBtn = () => { const b = btn('', 'small', () => { store.set('sound', !soundOn()); sound(soundOn()); show(); }), show = () => { b.textContent = soundOn() ? t('Sound: on') : t('Sound: off'); b.setAttribute('aria-pressed', soundOn()); }; b.id = 'sound'; show(); return b; };
 function exit() { if (game) store.set('host', null); leave(); home(); }
 
 /* ---- screens ---- */
@@ -191,7 +201,7 @@ function home() {
   show();
   const need = f => () => { if (!profile.name.trim()) { name.focus(); name.style.borderColor = 'var(--bad)'; return; } f(); };
   const other = Object.keys(NAMES).filter(l => l !== lang), tongues = other.map(l => { const b = btn(NAMES[l], 'small lang', () => { setLang(l); profile.lang = l; store.set('profile', profile); words(); home(); }); b.lang = l; return b; });
-  const parts = [...tongues, el('h1', '', t('Bob’s Quiz Gang')), name, pick, chars];
+  const parts = [el('div', 'pair', '', [...tongues, Object.assign(soundBtn(), { className: 'small lang' })]), el('h1', '', t('Bob’s Quiz Gang')), name, pick, chars];
   const saved = store.get('host'), q = new URLSearchParams(location.search);
   if (window.__demo) parts.push(btn(t('Play'), 'main', need(() => host())), el('p', 'dim center', t('Browser trial: the other three players are made up, but the things they throw are real.')));
   else if (Lan) {
@@ -308,11 +318,22 @@ function scene(key, make) {
 
 let shownKey = null;
 
+/* somebody else's news must not replace the button under a finger, or the tap is lost: it waits for the finger to leave */
+let finger = 0, news = null;
+const FINGER = 600, tell = () => { const s = news; news = null; if (s && me?.state === s) draw(s); };
+addEventListener('pointerdown', () => { finger = performance.now(); }, true);
+for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { finger = 0; tell(); }, 40), true);
+function calmly(s) {
+  if (!finger || performance.now() - finger > FINGER) { news = null; return draw(s); }
+  if (!news) setTimeout(tell, FINGER); news = s;
+}
+
 function draw(s) {
   if (!me || view !== 'game') return;
   drawLine();
   if (s.phase !== 'question') { clearFx(); }
-  const place = `${s.round}/${s.phase}/${s.qn}`; if (place !== shownKey) { shownKey = place; scrollTo(0, 0); }
+  const place = `${s.round}/${s.phase}/${s.qn}`; if (place !== shownKey) { shownKey = place; scrollTo(0, 0); if (s.phase === 'reveal') effect(s.players.find(p => p.id === s.me.id)?.gain ? 'right' : 'wrong'); }
+  tune(s);
   const ranked = [...s.players].sort((a, b) => b.score - a.score || a.id - b.id), above = []; let parts = above;
   scene(s.phase === 'final' ? place : null, () => finalScene(s, ranked, s.me.id));
   if (s.phase === 'lobby') {
@@ -363,13 +384,15 @@ function draw(s) {
     const on = s.players.filter(p => p.on), b = btn(s.me.ready ? t('Waiting for: {names}', { names: on.filter(p => !p.ready).map(p => p.name).join(', ') || '…' }) : s.choose ? t('Ready') : t('Next'), 'main', () => me?.ready());
     b.id = 'go'; b.disabled = s.me.ready || (s.choose && !s.choose.by[s.me.id]?.length); parts.push(b);
   }
-  if (game && ['choose', 'question', 'reveal'].includes(s.phase)) parts.push(btn(t('Pause'), 'small', () => { byHand = true; game.pause(); }));
-  if (s.phase === 'lobby' || s.phase === 'final') parts.push(btn(t('Leave'), 'small', exit));
+  const pair = [soundBtn()];
+  if (game && ['choose', 'question', 'reveal'].includes(s.phase)) pair.unshift(btn(t('Pause'), 'small', () => { byHand = true; game.pause(); }));
+  if (s.phase === 'lobby' || s.phase === 'final') pair.unshift(btn(t('Leave'), 'small', exit));
+  parts.push(el('div', 'pair', '', pair));
   main.replaceChildren(...above); house(s); $('rows').replaceChildren(...(parts === above ? [] : parts));
   const hits = s.phase === 'question' ? (s.players.find(p => p.id === s.me.id)?.hitBy ?? []).map(id => s.players.find(p => p.id === id)).filter(Boolean) : [];
   if (hits.length && !s.paused) {
     const key = `${s.gid}/${s.round}/${s.qn}`, done = (s.me.choice ?? me.waiting()?.choice) != null;
-    if (done) { if (fxKey() === key) clearFx(); } else hitFx({ key, hits: hits.map(p => ({ char: p.char, name: p.name })), late: me.elapsed() > 3000 });
+    if (done) { if (fxKey() === key) clearFx(); } else { if (fxKey() !== key) effect('hit'); hitFx({ key, hits: hits.map(p => ({ char: p.char, name: p.name })), late: me.elapsed() > 3000 }); }
   }
 }
 

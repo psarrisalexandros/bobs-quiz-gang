@@ -166,6 +166,8 @@ export const el = {
   'You must all be on the same Wi-Fi.': 'Πρέπει να είστε στο ίδιο Wi-Fi.',
   'Paused': 'Παύση',
   'Pause': 'Παύση',
+  'Sound: on': 'Ήχος: ναι',
+  'Sound: off': 'Ήχος: όχι',
   'Continue': 'Συνέχεια',
   'We go on as soon as everybody is back.': 'Συνεχίζουμε μόλις γυρίσουν όλοι.',
   'Waiting for the phone that started the game.': 'Περιμένουμε όποιον έστησε το παιχνίδι.',

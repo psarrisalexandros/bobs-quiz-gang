@@ -2,7 +2,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const www = new URL('../www/', import.meta.url).pathname, out = process.argv[2];
 for (const d of ['lib', 'lang']) mkdirSync(`${out}/${d}`, { recursive: true });
-for (const f of ['app.js', 'client.js', 'engine.js', 'questions.js', 'kit.js', 'items.js', 'big.js', 'dirt.js', 'characters.js', 'house.js', 'climb.js', 'scenes.js', 'fx.js', 'icons.js', 'i18n.js', 'lang/el.js', 'style.css', 'fonts.css']) cpSync(www + f, `${out}/${f}`);
+for (const f of ['app.js', 'client.js', 'engine.js', 'questions.js', 'kit.js', 'items.js', 'big.js', 'dirt.js', 'characters.js', 'house.js', 'climb.js', 'scenes.js', 'fx.js', 'icons.js', 'i18n.js', 'music.js', 'lang/el.js', 'style.css', 'fonts.css']) cpSync(www + f, `${out}/${f}`);
 writeFileSync(out + '/players.js', readFileSync(new URL('players.js', import.meta.url), 'utf8').replaceAll('../www/', './'));
 writeFileSync(out + '/index.html', readFileSync(www + 'index.html', 'utf8')
   .replace('<title>Bob’s Quiz Gang', '<title>Η Παρέα του Μπομπ')

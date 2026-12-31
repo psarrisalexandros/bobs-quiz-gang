@@ -13,6 +13,7 @@ button{font:inherit;font-weight:800;color:var(--ink);border:3px solid var(--out)
 button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--out)}
 button.main{background:#ff8a3d;color:#22100a;font-size:19px}
 button.small{min-height:44px;padding:6px 14px;font-size:15px;width:auto;align-self:center}
+.pair{display:flex;gap:10px;justify-content:center;align-self:center}
 button:disabled{color:#fff8ea99}
 button.main:disabled{background:#6d5a86;color:var(--ink)}
 input{font:inherit;font-size:19px;width:100%;padding:12px 14px;border-radius:16px;border:3px solid var(--out);background:#150f33;color:var(--ink);-webkit-user-select:text;user-select:text}

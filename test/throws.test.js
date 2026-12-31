@@ -47,8 +47,14 @@ test('throws stay until they are removed, and the answers go on working', { skip
     const stays = async who => { const p = await start([who]); await p.waitForTimeout(6000); assert.equal((await p.left()).length, 1, who + ' does not leave by itself'); await clean(p, who); await p.waitForTimeout(500); await answer(p, who); await p.context().close(); };
     /* an answer can also be given at once, straight through the mess */
     const over = async who => { const p = await start([who]); await answer(p, who); await p.context().close(); };
+    /* the others' news arrive while the finger is on the button: the tap still counts */
+    const held = async () => {
+      const p = await start([]), b = await p.locator('.opts button').nth(2).boundingBox(); await p.mouse.move(b.x + 40, b.y + 20); await p.mouse.down();
+      await p.evaluate(() => { const g = window.__quiz.game; g.message(g.players[1].conn, { t: 'answer', gid: g.gid, round: g.round, qn: g.qn, choice: 1, ms: 900 }); });
+      await p.waitForTimeout(80); await p.mouse.up(); await p.waitForTimeout(150); assert.equal(await p.choice(), 2, 'a tap is not lost to news'); await p.context().close();
+    };
     const three = async who => { const p = await start(who); await clean(p, who.join()); await p.waitForTimeout(500); await answer(p, who.join()); await p.context().close(); };
-    const jobs = [...CHARACTERS.map(c => () => stays(c)), ...['maria', 'tania', 'max', 'paul'].map(c => () => over(c)), () => three(['john', 'maria', 'ross']), () => three(['irene', 'eleni', 'tania']), () => three(['yannis', 'max', 'tom']), () => three(['niko', 'sofia', 'paul'])];
+    const jobs = [...CHARACTERS.map(c => () => stays(c)), ...['maria', 'tania', 'max', 'paul'].map(c => () => over(c)), held, () => three(['john', 'maria', 'ross']), () => three(['irene', 'eleni', 'tania']), () => three(['yannis', 'max', 'tom']), () => three(['niko', 'sofia', 'paul'])];
     await Promise.all([1, 2, 3, 4].map(async () => { while (jobs.length) await jobs.shift()(); }));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); site.close(); }
