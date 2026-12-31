@@ -1,0 +1,22 @@
+# Puts the Android test app of one finished "Android test build" run on a public page of this repository (a pre-release),
+# so that friends can download it on their phones without a GitHub account. Run by hand only.
+name: Android link for friends
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: 'Number of the finished Android test build run', required: true }
+permissions: { contents: write, actions: read }
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", R: "${{ github.repository }}" }
+    steps:
+      - run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || exit 1
+          SHA=$(gh api "repos/$R/actions/runs/$RUN" -q 'select(.conclusion=="success" and .head_branch=="main" and .event=="push")|.head_sha'); [ -n "$SHA" ]
+          gh run download "$RUN" -R "$R" -n quiz-test-apk
+          mv app-debug.apk bobs-quiz-gang.apk; ls -l bobs-quiz-gang.apk
+          gh release create test -R "$R" --prerelease --target "$SHA" --title "Bob's Quiz Gang: Android test version" --notes "Test version for friends, not from Google Play." bobs-quiz-gang.apk \
+            || gh release upload test -R "$R" --clobber bobs-quiz-gang.apk
+          gh release view test -R "$R" --json assets -q '.assets[].url'
