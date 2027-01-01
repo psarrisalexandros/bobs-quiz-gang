@@ -27,15 +27,18 @@ jobs:
         run: |
           trap 'cat app-*.log | cut -c1-300 | tail -60' EXIT
           APP=com.bobsquizgang.game
-          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'iPhone' in d['name']][-1])")
-          xcrun simctl boot $ID && xcrun simctl bootstatus $ID
-          xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch --stdout=$PWD/app-host.log --stderr=$PWD/app-host-err.log $ID $APP -quizScript "$(node test/smoke.mjs script-host)"
+          # a plain iPhone first: the newest special models (folding ones) are not what we check here
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; a=[(d['name'] in ('iPhone 17','iPhone 16'),d['udid'],d['name'],r) for r,v in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in v if 'iPhone' in d['name']]; p=([x for x in a if x[0]] or a)[-1]; print(p[2],p[3],file=sys.stderr); print(p[1])")
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@" || { echo "FAILED or too slow: ${*:2}"; return 1; }; }
+          limit 120 xcrun simctl boot $ID; limit 420 xcrun simctl bootstatus $ID
+          date; echo "the phone is on"
+          limit 180 xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/App.app
+          limit 120 xcrun simctl launch --stdout=$PWD/app-host.log --stderr=$PWD/app-host-err.log $ID $APP -quizScript "$(node test/smoke.mjs script-host)"
           node test/smoke.mjs guests 47800
-          xcrun simctl io $ID screenshot final.png
+          limit 60 xcrun simctl io $ID screenshot final.png
           xcrun simctl terminate $ID $APP
           node test/smoke.mjs host 47900 & H=$!
-          xcrun simctl launch --stdout=$PWD/app-join.log --stderr=$PWD/app-join-err.log $ID $APP -quizScript "$(node test/smoke.mjs script-join ws://127.0.0.1:47900)"
+          limit 120 xcrun simctl launch --stdout=$PWD/app-join.log --stderr=$PWD/app-join-err.log $ID $APP -quizScript "$(node test/smoke.mjs script-join ws://127.0.0.1:47900)"
           wait $H
       - uses: actions/upload-artifact@v4
         if: always()
