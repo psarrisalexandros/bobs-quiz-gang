@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       machine: { description: Machine type, default: macos-15-intel }
+      ios: { description: 'iOS version to run on, for example 27.0 (empty: the newest)', required: false, default: '' }
 jobs:
   build:
     runs-on: ${{ inputs.machine }}
@@ -22,25 +23,46 @@ jobs:
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
             || { grep -E "error:|FAILED" build.log | head -20; tail -40 build.log; exit 1; }
-      - name: Host a game, then join one
-        timeout-minutes: 30
+      # One step for each part, so that the run's page shows which part is slow even while it runs
+      - name: Find an iPhone
+        timeout-minutes: 6
+        run: |
+          sysctl hw.memsize hw.ncpu; memory_pressure | tail -1; uptime
+          cat > "$RUNNER_TEMP/limit" <<'SH'
+          #!/bin/bash
+          perl -e 'alarm shift; exec @ARGV' "$@" || { echo "FAILED or too slow: ${*:2}" >&2; exit 1; }
+          SH
+          chmod +x "$RUNNER_TEMP/limit"; echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          # a plain iPhone first: the newest special models (folding ones) are not what we check here
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          python3 - "$RUNNER_TEMP/devices.json" "${{ inputs.ios }}" >> "$GITHUB_ENV" <<'PY'
+          import json, sys
+          a = [(d['name'] in ('iPhone 17', 'iPhone 16'), d['udid'], d['name'], r) for r, v in json.load(open(sys.argv[1]))['devices'].items() if 'iOS' in r and r.endswith(sys.argv[2].replace('.', '-')) for d in v if 'iPhone' in d['name']]
+          p = ([x for x in a if x[0]] or a)[-1]
+          print(p[2], p[3], file=sys.stderr); print('ID=' + p[1])
+          PY
+      - name: Turn the iPhone on
+        timeout-minutes: 12
+        run: limit 120 xcrun simctl boot $ID; limit 540 xcrun simctl bootstatus $ID; uptime
+      - name: Install the app
+        timeout-minutes: 4
+        run: limit 200 xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/App.app
+      - name: The app hosts a game
+        timeout-minutes: 13
         env: { SMOKE_SECONDS: 600 }
         run: |
-          trap 'cat app-*.log | cut -c1-300 | tail -60' EXIT
-          APP=com.bobsquizgang.game
-          limit() { perl -e 'alarm shift; exec @ARGV' "$@" || { echo "FAILED or too slow: ${*:2}"; return 1; }; }
-          set -x; date; limit 300 xcrun simctl list runtimes; date
-          # a plain iPhone first: the newest special models (folding ones) are not what we check here
-          ID=$(limit 120 xcrun simctl list devices available -j | python3 -c "import json,sys; a=[(d['name'] in ('iPhone 17','iPhone 16'),d['udid'],d['name'],r) for r,v in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in v if 'iPhone' in d['name']]; p=([x for x in a if x[0]] or a)[-1]; print(p[2],p[3],file=sys.stderr); print(p[1])")
-          limit 120 xcrun simctl boot $ID; limit 420 xcrun simctl bootstatus $ID
-          date; echo "the phone is on"
-          limit 180 xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/App.app
-          limit 120 xcrun simctl launch --stdout=$PWD/app-host.log --stderr=$PWD/app-host-err.log $ID $APP -quizScript "$(node test/smoke.mjs script-host)"
+          trap 'uptime; cat app-*.log | cut -c1-300 | tail -60' EXIT
+          limit 120 xcrun simctl launch --stdout=$PWD/app-host.log --stderr=$PWD/app-host-err.log $ID com.bobsquizgang.game -quizScript "$(node test/smoke.mjs script-host)"
           node test/smoke.mjs guests 47800
           limit 60 xcrun simctl io $ID screenshot final.png
-          date; limit 60 xcrun simctl terminate $ID $APP
+          limit 60 xcrun simctl terminate $ID com.bobsquizgang.game
+      - name: The app joins a game
+        timeout-minutes: 13
+        env: { SMOKE_SECONDS: 600 }
+        run: |
+          trap 'cat app-join*.log | cut -c1-300 | tail -60' EXIT
           node test/smoke.mjs host 47900 & H=$!
-          limit 120 xcrun simctl launch --stdout=$PWD/app-join.log --stderr=$PWD/app-join-err.log $ID $APP -quizScript "$(node test/smoke.mjs script-join ws://127.0.0.1:47900)"
+          limit 120 xcrun simctl launch --stdout=$PWD/app-join.log --stderr=$PWD/app-join-err.log $ID com.bobsquizgang.game -quizScript "$(node test/smoke.mjs script-join ws://127.0.0.1:47900)"
           wait $H
       - uses: actions/upload-artifact@v4
         if: always()
